@@ -18,6 +18,7 @@ final class Player: Identifiable {
     var permPhysBlock: Int = 0
     var ammo: Int = 0
     var extraPlays: Int = 0
+    var burst: Int = 0
 
     var controlled: Bool = false
     var ctrlTurns: Int = 0
@@ -101,6 +102,9 @@ final class GameEngine: ObservableObject {
     @Published var battleDefenseCard: Card? = nil
     @Published var defenseRequest: DefenseRequest? = nil
     @Published var myTurn: Bool = false
+    /// 狂轰乱炸·彻底疯狂：无回合制、不能防御、手牌上限 100、铁架/桌凳 3 物理、垫子 2 魔法
+    @Published var chaosCrazy: Bool = false
+    static let chaosAttackIDs: Set<String> = ["tiejiazi", "zhuozishangdengzi", "diaosedianzi"]
     @Published var busy: Bool = false
     @Published var roundNo: Int = 1
     @Published var turnPlayerName: String = ""
@@ -212,6 +216,14 @@ final class GameEngine: ObservableObject {
             players[3].name = "秦始皇"
             players[4].name = "匈奴"
         }
+        if mode == .chaos {
+            chaosCrazy = false
+            handLimit = 25
+            for p in players {
+                p.maxHp = 50
+                p.hp = 50
+            }
+        }
         if training, players.count > 1 {
             players[1].maxHp = 99
             players[1].hp = 99
@@ -226,9 +238,48 @@ final class GameEngine: ObservableObject {
             p.dead = false
             p.hand.removeAll()
             p.equips.removeAll()
-            self.draw(p, handLimit)
+            p.burst = 0
+            if mode == .chaos {
+                chaosOpeningHand(p)
+            } else {
+                self.draw(p, handLimit)
+            }
         }
         self.beginTurn()
+    }
+
+    /// 狂轰乱炸开局：15 木凳 + 5 掉色垫子 + 3 桌凳 + 2 铁架子
+    private func chaosOpeningHand(_ p: Player) {
+        let plan: [(String, Int)] = [("mudengzi", 15), ("diaosedianzi", 5),
+                                     ("zhuozishangdengzi", 3), ("tiejiazi", 2)]
+        for (id, n) in plan {
+            guard let proto = CardDB.card(id) else { continue }
+            for _ in 0..<n { p.hand.append(proto) }
+        }
+        p.hand.shuffle()
+    }
+
+    /// 狂轰补牌：疯狂前低于 10 张补到 25，疯狂后低于 100 张补到 100（铁架子不再生成）
+    private func refillChaos(_ p: Player) {
+        guard mode == .chaos, p.alive else { return }
+        let cap = chaosCrazy ? 100 : 25
+        let trigger = chaosCrazy ? 100 : 10
+        guard p.hand.count < trigger else { return }
+        let ids = ["mudengzi", "diaosedianzi", "zhuozishangdengzi"]
+        var guardCount = 0
+        while p.hand.count < cap && guardCount < 200 {
+            guardCount += 1
+            guard let id = ids.randomElement(), let proto = CardDB.card(id) else { break }
+            p.hand.append(proto)
+        }
+        self.log("\(p.name)手牌补到\(p.hand.count)张")
+    }
+
+    private func chaosAttackSkill(_ id: String) -> Skill {
+        if id == "diaosedianzi" {
+            return Skill(type: "attack", val: 2, ele: "magic", text: "疯狂：2 魔法伤害")
+        }
+        return Skill(type: "attack", val: 3, ele: "phys", text: "疯狂：3 物理伤害")
     }
 
     private func bump() {
@@ -262,7 +313,9 @@ final class GameEngine: ObservableObject {
         let hand = (index >= 0 && index < players.count) ? players[index].hand : []
         return StateSnap(players: ps, hand: hand, log: logLines,
                          battle: battleCard, turnName: turnPlayerName,
-                         myTurn: index >= 0 && turnIdx == index && !gameOver && currentPlayer()?.controlled == false,
+                         myTurn: index >= 0 && !gameOver && (chaosCrazy
+                                  ? (players[index].alive && players[index].controlled == false)
+                                  : (turnIdx == index && currentPlayer()?.controlled == false)),
                          gameOver: gameOver, winner: winnerName, round: roundNo,
                          modeTitle: mode.title)
     }
@@ -390,8 +443,10 @@ final class GameEngine: ObservableObject {
             self.log("\(p.name)的鸿合管家把手牌压回 \(handLimit) 张")
         }
 
-        // 补牌到上限
-        if p.hand.count < handLimit {
+        // 补牌到上限（狂轰乱炸按本模式规则：疯狂前补到 25，疯狂后补到 100）
+        if mode == .chaos {
+            refillChaos(p)
+        } else if p.hand.count < handLimit {
             let need = handLimit - p.hand.count
             self.draw(p, need)
             self.log("\(p.name)补牌 \(need) 张，手牌 \(p.hand.count) 张")
@@ -415,6 +470,11 @@ final class GameEngine: ObservableObject {
             myTurn = false
             busy = false
             self.pushState(force: true)
+        } else if mode == .chaos && chaosCrazy {
+            myTurn = me.alive && !me.controlled
+            busy = false
+            self.bump()
+            if p.isAI { self.schedule(after: aiDelay) { self.aiTurn(p) } }
         } else if p.isAI {
             myTurn = false
             busy = true
@@ -520,10 +580,13 @@ final class GameEngine: ObservableObject {
                 }
             }
         case .chaos:
-            if roundNo == 10 {
-                for q in players { q.controlled = false; q.ctrlTurns = 0 }
+            if roundNo >= 10 && !chaosCrazy {
+                chaosCrazy = true
+                handLimit = 100
+                for q in players { q.controlled = false; q.ctrlTurns = 0; q.burst = 0 }
+                for q in players where q.alive { refillChaos(q) }
                 SoundPlayer.shared.play("crazy_sfx")
-                log("第 10 轮，彻底疯狂：全员解控，手牌上限放开")
+                log("第 10 轮，彻底疯狂：全员解控、无回合制、不能防御、手牌上限 100，铁架桌凳 3 物理、垫子 2 魔法")
             }
         case .meeting:
             if roundNo % 2 == 0 {
@@ -634,13 +697,20 @@ final class GameEngine: ObservableObject {
     private func play(playerIndex: Int, handIndex: Int, skillIndex: Int, targetIndex: Int?) {
         guard !gameOver, !busy, playerIndex >= 0, playerIndex < players.count else { return }
         let p = players[playerIndex]
-        guard currentPlayer() === p else { return }
+        // 彻底疯狂没有回合制，谁都能随时出牌
+        if !(mode == .chaos && chaosCrazy) {
+            guard currentPlayer() === p else { return }
+        }
         guard p.alive, handIndex >= 0, handIndex < p.hand.count else { return }
         guard !p.controlled else { self.log("\(p.name)被控住了，不能主动出牌"); return }
         let card = p.hand[handIndex]
-        guard skillIndex >= 0, skillIndex < card.skillList.count else { return }
-        let skill = card.skillList[skillIndex]
-        guard skill.kind != "def" else { self.log("这张牌只能用来防御"); return }
+        var skill = (skillIndex >= 0 && skillIndex < card.skillList.count) ? card.skillList[skillIndex] : (card.skillList.first ?? Skill(type: "func"))
+        let chaosAtk = mode == .chaos && chaosCrazy && Self.chaosAttackIDs.contains(card.id)
+        if chaosAtk {
+            skill = chaosAttackSkill(card.id)
+        } else {
+            guard skill.kind != "def" else { self.log("这张牌只能用来防御"); return }
+        }
 
         removeFromHand(p, handIndex)
         p.lastPlayed2 = p.lastPlayed
@@ -690,6 +760,11 @@ final class GameEngine: ObservableObject {
 
     func passTurn() {
         guard !gameOver, myTurn, !busy else { return }
+        if mode == .chaos && chaosCrazy {
+            myTurn = true
+            self.log("彻底疯狂阶段没有回合制，想打随时点牌")
+            return
+        }
         self.log("你选择不出牌")
         myTurn = false
         busy = true
@@ -703,6 +778,35 @@ final class GameEngine: ObservableObject {
         if p.hand.count < 3 {
             self.draw(p, handLimit - p.hand.count)
             self.log("\(p.name)手牌不足3张，直接补牌到\(p.hand.count)张")
+        }
+        // 彻底疯狂：没有回合制，出完接着出；AI 按难度决定连打几张
+        if mode == .chaos && chaosCrazy && !gameOver {
+            if !p.isAI {
+                battleCard = nil
+                battleDefenseCard = nil
+                busy = false
+                myTurn = true
+                self.bump()
+                return
+            } else {
+                let lv = UserDefaults.standard.object(forKey: "wz_ai_level") as? Int ?? 1
+                let keepGoing: Bool
+                if lv <= 0 {
+                    keepGoing = false                       // 简单档：仍按回合制
+                } else if lv == 1 {
+                    if p.burst >= 8 { p.burst = 0; keepGoing = false } else { p.burst += 1; keepGoing = true }
+                } else {
+                    keepGoing = true                        // 困难档：一直连打
+                }
+                if keepGoing {
+                    battleCard = nil
+                    battleDefenseCard = nil
+                    busy = false
+                    self.bump()
+                    self.schedule(after: 0.24) { self.aiTurn(p) }
+                    return
+                }
+            }
         }
         if p.extraPlays > 0 {
             p.extraPlays -= 1
@@ -825,6 +929,8 @@ final class GameEngine: ObservableObject {
 
     private func promptDefense(defender: Player, attacker: Player, card: Card, dmg: Int, ele: String, isControl: Bool, completion: @escaping (Card?, Skill?) -> Void) {
         if gameOver || !defender.alive { completion(nil, nil); return }
+        // 彻底疯狂：全员免防御，不弹防御界面
+        if mode == .chaos && chaosCrazy { completion(nil, nil); return }
         let valid = self.validDefenseIndexes(defender: defender, ele: ele, isControl: isControl)
         if remoteSeats.contains(defender.index) {
             if valid.isEmpty {
@@ -1469,7 +1575,11 @@ final class GameEngine: ObservableObject {
     }
 
     private func aiTurn(_ p: Player) {
-        guard !gameOver, p.alive, currentPlayer() === p else { return }
+        if mode == .chaos && chaosCrazy {
+            guard !gameOver, p.alive else { return }
+        } else {
+            guard !gameOver, p.alive, currentPlayer() === p else { return }
+        }
         if p.controlled {
             self.nextTurn()
             return

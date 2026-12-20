@@ -463,7 +463,7 @@ func modeNote(_ m: ModeKind) -> String {
     case .cold: return "冻结、雪球、冻坏牌"
     case .field: return "操场大风与足球"
     case .volley: return "排球来回打"
-    case .chaos: return "四种凳子牌的乱斗"
+    case .chaos: return "四种牌 · 50 血 · 十轮后彻底疯狂"
     case .qin: return "六人单机 · 秦军与匈奴（停止维护）"
     case .river: return "河流战线与钓竿"
     case .sanguo: return "三国专属锦囊"
