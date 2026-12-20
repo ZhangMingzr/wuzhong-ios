@@ -13,6 +13,7 @@ struct NetMenuView: View {
     @State private var engine: GameEngine? = nil
     @State private var hostGo = false
     @State private var clientGo = false
+    @State private var noWare = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -105,10 +106,31 @@ struct NetMenuView: View {
                 }
             }
 
+            HStack(spacing: 10) {
+                Button {
+                    noWare.toggle()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: noWare ? "checkmark.square.fill" : "square")
+                        Text("本局禁用仓库").font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundColor(noWare ? Ink.green : Ink.paper.opacity(0.8))
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(Capsule().fill(Color.white.opacity(0.07)))
+                }
+                .buttonStyle(PlainButtonStyle())
+                Text("房间满时第 7 个人会被挡在外面；房主掉线客机转 AI 打完")
+                    .font(.system(size: 9.5)).foregroundColor(Ink.dim)
+            }
+
+            Text("房间状态：\(host.status) · 已连 \(host.guests) 个客机")
+                .font(.system(size: 11)).foregroundColor(Ink.dim)
+
             HStack(spacing: 12) {
                 Button {
                     let e = GameEngine(mode: mode, playerCount: count)
                     e.remoteIndex = 1
+                    e.noWare = noWare
                     engine = e
                     NetHost.shared.start(engine: e, roomName: "五中装备牌-\(account.current.name)")
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { hostGo = true }

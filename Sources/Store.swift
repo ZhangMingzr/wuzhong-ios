@@ -11,9 +11,11 @@ final class CardStore: ObservableObject {
     static let shared = CardStore()
 
     @Published var owned: [OwnedCard] = [] { didSet { save() } }
+    @Published var qinOwned: [OwnedCard] = [] { didSet { saveQin() } }
 
     private var accountId: String = ""
     private var key: String { "wz_bag_\(accountId)" }
+    private var qinKey: String { "wz_bag_qin_\(accountId)" }
 
     init() { reload() }
 
@@ -25,12 +27,43 @@ final class CardStore: ObservableObject {
         } else {
             owned = []
         }
+        if let data = UserDefaults.standard.data(forKey: qinKey),
+           let list = try? JSONDecoder().decode([OwnedCard].self, from: data) {
+            qinOwned = list
+        } else {
+            qinOwned = []
+        }
     }
 
     private func save() {
         if let data = try? JSONEncoder().encode(owned) {
             UserDefaults.standard.set(data, forKey: key)
         }
+    }
+
+    private func saveQin() {
+        if let data = try? JSONEncoder().encode(qinOwned) {
+            UserDefaults.standard.set(data, forKey: qinKey)
+        }
+    }
+
+    // 大秦专属仓库（照安卓：大秦赢的牌单独存，普通仓库取不了）
+    func qinCount(of id: String) -> Int { qinOwned.first { $0.id == id }?.count ?? 0 }
+
+    func addQin(_ id: String, _ n: Int = 1) {
+        if let i = qinOwned.firstIndex(where: { $0.id == id }) {
+            qinOwned[i].count += n
+        } else {
+            qinOwned.append(OwnedCard(id: id, count: n))
+        }
+    }
+
+    @discardableResult
+    func removeQin(_ id: String, _ n: Int = 1) -> Bool {
+        guard let i = qinOwned.firstIndex(where: { $0.id == id }), qinOwned[i].count >= n else { return false }
+        qinOwned[i].count -= n
+        if qinOwned[i].count <= 0 { qinOwned.remove(at: i) }
+        return true
     }
 
     func count(of id: String) -> Int {

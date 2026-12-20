@@ -247,10 +247,52 @@ struct LabCard: Codable, Identifiable {
     var desc: String
 }
 
+// 实验室「规则包」：自定义玩法模式的参数（照安卓实验室的玩法规则模组）
+struct LabPack: Codable, Identifiable, Equatable {
+    var id: String = UUID().uuidString
+    var name: String = "我的模式"
+    var hp: Int = 10
+    var handLimit: Int = 10
+    var noWare: Bool = false
+    var visible: Bool = false
+}
+
 final class LabStore: ObservableObject {
     static let shared = LabStore()
 
     @Published var cards: [LabCard] = [] { didSet { save(); sync() } }
+    @Published var packs: [LabPack] = [] { didSet { savePacks() } }
+    @Published var activePackId: String = "" { didSet { UserDefaults.standard.set(activePackId, forKey: packKeyActive) } }
+
+    private var packKey: String { "wz_lab_packs_\(AccountStore.shared.current.id)" }
+    private var packKeyActive: String { "wz_lab_pack_active_\(AccountStore.shared.current.id)" }
+
+    var activePack: LabPack? { packs.first { $0.id == activePackId } }
+
+    var visiblePacks: [LabPack] { packs.filter { $0.visible } }
+
+    func addPack(_ p: LabPack) { packs.append(p) }
+    func removePack(_ id: String) {
+        packs.removeAll { $0.id == id }
+        if activePackId == id { activePackId = "" }
+    }
+    func updatePack(_ p: LabPack) {
+        if let i = packs.firstIndex(where: { $0.id == p.id }) { packs[i] = p }
+    }
+
+    private func savePacks() {
+        if let d = try? JSONEncoder().encode(packs) {
+            UserDefaults.standard.set(d, forKey: packKey)
+        }
+    }
+
+    private func loadPacks() {
+        if let d = UserDefaults.standard.data(forKey: packKey),
+           let l = try? JSONDecoder().decode([LabPack].self, from: d) {
+            packs = l
+        }
+        activePackId = UserDefaults.standard.string(forKey: packKeyActive) ?? ""
+    }
 
     private var key: String { "wz_lab_\(AccountStore.shared.current.id)" }
 
@@ -261,6 +303,7 @@ final class LabStore: ObservableObject {
            let list = try? JSONDecoder().decode([LabCard].self, from: d) {
             cards = list
         }
+        loadPacks()
         sync()
     }
 
@@ -315,6 +358,11 @@ struct LabView: View {
     @State private var value = 3
     @State private var ele = "phys"
     @State private var desc = ""
+    @State private var packName = "我的模式"
+    @State private var packHp = "10"
+    @State private var packHand = "10"
+    @State private var packNoWare = false
+    @State private var packVisible = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
@@ -380,6 +428,58 @@ struct LabView: View {
                         .frame(maxWidth: .infinity).frame(height: 34)
                         .background(RoundedRectangle(cornerRadius: 7).fill(Ink.gold))
                 }
+                Divider().background(Color.white.opacity(0.1))
+
+                Text("自定义玩法模式（规则包）").font(.system(size: 14, weight: .bold)).foregroundColor(Ink.paper)
+                field("模式名", $packName)
+                HStack(spacing: 8) {
+                    Text("血量上限").font(.system(size: 12)).foregroundColor(Ink.dim)
+                    TextField("10", text: $packHp).keyboardType(.numberPad)
+                        .textFieldStyle(PlainTextFieldStyle()).foregroundColor(Ink.paper)
+                        .padding(.horizontal, 8).frame(width: 60, height: 26)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Ink.bg2))
+                    Text("手牌上限").font(.system(size: 12)).foregroundColor(Ink.dim)
+                    TextField("10", text: $packHand).keyboardType(.numberPad)
+                        .textFieldStyle(PlainTextFieldStyle()).foregroundColor(Ink.paper)
+                        .padding(.horizontal, 8).frame(width: 60, height: 26)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Ink.bg2))
+                }
+                HStack(spacing: 10) {
+                    toggleChip("禁用仓库", packNoWare) { packNoWare.toggle() }
+                    toggleChip("主菜单显示", packVisible) { packVisible.toggle() }
+                }
+                Button {
+                    lab.addPack(LabPack(name: packName.isEmpty ? "我的模式" : packName,
+                                        hp: Int(packHp) ?? 10,
+                                        handLimit: Int(packHand) ?? 10,
+                                        noWare: packNoWare, visible: packVisible))
+                } label: {
+                    Text("保存规则包")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(Ink.bg)
+                        .frame(maxWidth: .infinity).frame(height: 30)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(Ink.green))
+                }
+                if !lab.packs.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(lab.packs) { p in
+                            HStack(spacing: 6) {
+                                Text(p.name).font(.system(size: 11, weight: .semibold)).foregroundColor(Ink.paper)
+                                Text("\(p.hp)血/\(p.handLimit)手").font(.system(size: 9)).foregroundColor(Ink.dim)
+                                Spacer()
+                                Button(lab.activePackId == p.id ? "已启用" : "启用") {
+                                    lab.activePackId = lab.activePackId == p.id ? "" : p.id
+                                }
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(lab.activePackId == p.id ? Ink.green : Ink.dim)
+                                Button("删") { lab.removePack(p.id) }
+                                    .font(.system(size: 9)).foregroundColor(Ink.red)
+                            }
+                        }
+                    }
+                    .padding(6)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Ink.bg2.opacity(0.6)))
+                }
                 Spacer()
             }
             .frame(width: 320)
@@ -411,6 +511,16 @@ struct LabView: View {
         .background(Ink.bg.ignoresSafeArea())
         .navigationTitle("实验室")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func toggleChip(_ t: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(t).font(.system(size: 11, weight: .semibold))
+                .foregroundColor(on ? Ink.bg : Ink.paper)
+                .padding(.horizontal, 9).frame(height: 24)
+                .background(RoundedRectangle(cornerRadius: 6).fill(on ? Ink.gold : Color.white.opacity(0.08)))
+        }
+        .buttonStyle(PlainButtonStyle())
     }
 
     private func skillLine(_ lc: LabCard) -> String {

@@ -145,10 +145,20 @@ final class GameEngine: ObservableObject {
     }
 
     let training: Bool
+    var handLimit: Int = 10
+    var packName: String = ""
+    var noWare: Bool = false
+    var packRef: LabPack? = nil
 
-    init(mode: ModeKind, playerCount: Int, autoStart: Bool = true, training: Bool = false) {
+    init(mode: ModeKind, playerCount: Int, autoStart: Bool = true, training: Bool = false, pack: LabPack? = nil) {
         self.training = training
         self.mode = mode
+        if let pk = pack {
+            packRef = pk
+            handLimit = max(3, pk.handLimit)
+            packName = pk.name
+            noWare = pk.noWare
+        }
         self.rng = SeededRandom(seed: UInt64(Date().timeIntervalSince1970 * 1000))
         let count = mode == .qin ? 5 : max(2, playerCount)
         let aiNames = ["钢筋甲", "蓝精灵", "小红", "烈焰鸟", "铁管生"]
@@ -203,11 +213,14 @@ final class GameEngine: ObservableObject {
         SoundPlayer.shared.startBGM(for: mode.rawValue)
         self.log("【\(mode.title)】牌堆 \(deck.count) 张，\(players.count) 人对局")
         for p in players {
+            if let pk = packRef {
+                p.maxHp = max(1, pk.hp)
+            }
             p.hp = p.maxHp
             p.dead = false
             p.hand.removeAll()
             p.equips.removeAll()
-            self.draw(p, 10)
+            self.draw(p, handLimit)
         }
         self.beginTurn()
     }
@@ -366,14 +379,14 @@ final class GameEngine: ObservableObject {
         }
 
         // 鸿合管家：轮到自己把手牌重置到 10 张
-        if p.handReset && p.hand.count > 10 {
-            while p.hand.count > 10 { discard.append(p.hand.removeLast()) }
-            self.log("\(p.name)的鸿合管家把手牌压回 10 张")
+        if p.handReset && p.hand.count > handLimit {
+            while p.hand.count > handLimit { discard.append(p.hand.removeLast()) }
+            self.log("\(p.name)的鸿合管家把手牌压回 \(handLimit) 张")
         }
 
-        // 补牌到 10
-        if p.hand.count < 10 {
-            let need = 10 - p.hand.count
+        // 补牌到上限
+        if p.hand.count < handLimit {
+            let need = handLimit - p.hand.count
             self.draw(p, need)
             self.log("\(p.name)补牌 \(need) 张，手牌 \(p.hand.count) 张")
         }
@@ -682,7 +695,7 @@ final class GameEngine: ObservableObject {
         discard.append(battleCard ?? p.lastPlayed ?? Card(id: "none", name: "?", stars: 1, skills: []))
         // 补牌：手上不足 3 张直接补到 10 张
         if p.hand.count < 3 {
-            self.draw(p, 10 - p.hand.count)
+            self.draw(p, handLimit - p.hand.count)
             self.log("\(p.name)手牌不足3张，直接补牌到\(p.hand.count)张")
         }
         if p.extraPlays > 0 {

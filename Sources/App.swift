@@ -39,6 +39,10 @@ struct MenuView: View {
     @ObservedObject var rank = RankStore.shared
     @AppStorage("menu_mode") private var modeRaw: Int = 0
     @State private var showActivity = false
+    @State private var showModeHelp = false
+    @State private var showUpdate = false
+    @State private var customPack: LabPack? = nil
+    @ObservedObject var lab = LabStore.shared
 
     private let modes: [ModeKind] = [.classic, .cold, .field, .volley, .chaos, .qin, .river, .sanguo, .meeting]
     private var mode: ModeKind { ModeKind(rawValue: modeRaw) ?? .classic }
@@ -141,6 +145,8 @@ struct MenuView: View {
 
                     // 次要入口（排位/兑换码/好友/备份/关于）
                     HStack(spacing: 6) {
+                        NavigationLink(destination: DrawView()) { miniChip("抽卡 \(DrawStore.shared.tickets)") }.buttonStyle(PlainButtonStyle())
+                        NavigationLink(destination: TradeView()) { miniChip("交易行") }.buttonStyle(PlainButtonStyle())
                         NavigationLink(destination: RankView()) { miniChip("排位") }.buttonStyle(PlainButtonStyle())
                         NavigationLink(destination: RedeemView()) { miniChip("兑换码") }.buttonStyle(PlainButtonStyle())
                         NavigationLink(destination: FriendsView()) { miniChip("好友") }.buttonStyle(PlainButtonStyle())
@@ -171,6 +177,24 @@ struct MenuView: View {
                                 }
                                 .buttonStyle(PlainButtonStyle())
                             }
+                            ForEach(lab.visiblePacks) { p in
+                                Button {
+                                    modeRaw = ModeKind.classic.rawValue
+                                    customPack = p
+                                    lab.activePackId = p.id
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "testtube.2").font(.system(size: 11))
+                                        Text(p.name).font(.system(size: 10.5)).lineLimit(1)
+                                    }
+                                    .foregroundColor(customPack?.id == p.id ? .white : Ink.paper.opacity(0.62))
+                                    .padding(.horizontal, 9)
+                                    .frame(height: 34)
+                                    .background(Capsule().fill(customPack?.id == p.id ? Color(red: 0.61, green: 0.42, blue: 1) : Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.7)))
+                                    .overlay(Capsule().stroke(customPack?.id == p.id ? Color(red: 0.61, green: 0.42, blue: 1) : Color.white.opacity(0.12), lineWidth: 1))
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
                         }
                     }
                     .frame(maxHeight: .infinity, alignment: .bottom)
@@ -185,7 +209,7 @@ struct MenuView: View {
                             .foregroundColor(Ink.paper.opacity(0.6))
                             .frame(maxWidth: .infinity, alignment: .leading)
                         HStack(spacing: 8) {
-                            Button { } label: {
+                            Button { showModeHelp = true } label: {
                                 Text("?")
                                     .font(.system(size: 17, weight: .bold))
                                     .foregroundColor(Ink.paper)
@@ -193,7 +217,7 @@ struct MenuView: View {
                                     .background(Circle().fill(Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.7)))
                                     .overlay(Circle().stroke(Color(red: 0.66, green: 0.78, blue: 0.9).opacity(0.55), lineWidth: 2))
                             }
-                            NavigationLink(destination: ModeStartView(mode: mode)) {
+                            NavigationLink(destination: ModeStartView(mode: mode, pack: customPack)) {
                                 VStack(spacing: 0) {
                                     HStack(spacing: 6) {
                                         Text("›").font(.system(size: 20, weight: .bold))
@@ -218,7 +242,22 @@ struct MenuView: View {
             }
         }
         .navigationBarHidden(true)
-        .sheet(isPresented: $showActivity) { activityGiftSheet }
+        .sheet(isPresented: $showActivity) {
+            ActivityGiftView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.ignoresSafeArea())
+        }
+        .sheet(isPresented: $showModeHelp) {
+            ModeHelpView(mode: mode).frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.ignoresSafeArea())
+        }
+        .sheet(isPresented: $showUpdate) {
+            UpdateNoticeView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.ignoresSafeArea())
+        }
+        .onAppear {
+            if UserDefaults.standard.string(forKey: "wz_seen_update") != UpdateInfo.version {
+                showUpdate = true
+                UserDefaults.standard.set(UpdateInfo.version, forKey: "wz_seen_update")
+            }
+            _ = ActivityStore.shared
+        }
         .onAppear { _ = LabStore.shared; SoundPlayer.shared.startBGM() }
     }
 
@@ -441,6 +480,7 @@ func modeNote(_ m: ModeKind) -> String {
 struct ModeStartView: View {
     var mode: ModeKind
     var training: Bool = false
+    var pack: LabPack? = nil
     @State private var count: Int = 4
     @State private var go: Bool = false
     @State private var engine: GameEngine? = nil
@@ -477,7 +517,7 @@ struct ModeStartView: View {
             .padding(.top, 6)
 
             Button {
-                engine = GameEngine(mode: mode, playerCount: training ? max(mode.minPlayers, 6) : count, training: training)
+                engine = GameEngine(mode: mode, playerCount: training ? max(mode.minPlayers, 6) : count, training: training, pack: pack)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { go = true }
             } label: {
                 Text("开始对局")

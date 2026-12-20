@@ -13,6 +13,9 @@ struct BattleView: View {
     @State private var showQuitConfirm = false
     @State private var showPause = false
     @State private var showWarehouse = false
+    @State private var showUpdateNote = false
+    @State private var debugPlayer: Player? = nil
+    @State private var didSettle = false
     @AppStorage("strong_fx") private var strongFx: Bool = false
     @AppStorage("card_anim") private var cardAnim: Bool = false
     @State private var shakeX: CGFloat = 0
@@ -29,6 +32,7 @@ struct BattleView: View {
     var body: some View {
         ZStack {
             background
+            if engine.mode == .cold { snowLayer }
             VStack(spacing: 2) {
                 opponentRow
                 battleZone
@@ -99,19 +103,52 @@ struct BattleView: View {
             }
         }
         .onChange(of: engine.battleCard?.id) { _ in
+            if let c = engine.battleCard { playCardSound(c) }
             guard cardAnim else { return }
             cardSlide = 70
             withAnimation(.spring(response: 0.34, dampingFraction: 0.72)) { cardSlide = 0 }
         }
         .navigationBarHidden(true)
-        .sheet(item: $skillPickCard) { card in
-            skillSheet(card: card)
+        .overlay { promptLayer }
+        .overlay { debugLayer }
+        .sheet(isPresented: $showUpdateNote) { UpdateNoticeView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.ignoresSafeArea()) }
+    }
+
+    // 选技能 / 选目标 / 防御：改成战场内浮层，位置跟安卓一样在牌区上方，不弹系统页
+    private var promptLayer: some View {
+        Group {
+            if let card = skillPickCard {
+                panel { skillSheet(card: card) }
+            } else if let card = targetPickCard {
+                panel { targetSheet(card: card) }
+            } else if let req = engine.defenseRequest {
+                panel { defenseSheet(req: req) }
+            }
         }
-        .sheet(item: $targetPickCard) { card in
-            targetSheet(card: card)
+    }
+
+    private func panel<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        ZStack {
+            Color.black.opacity(0.5).ignoresSafeArea()
+            content()
+                .frame(width: 520)
+                .frame(maxHeight: 330)
+                .background(Ink.bg.opacity(0.97))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.14), lineWidth: 1))
         }
-        .sheet(item: $engine.defenseRequest) { req in
-            defenseSheet(req: req)
+    }
+
+    private var debugLayer: some View {
+        Group {
+            if let p = debugPlayer {
+                ZStack {
+                    Color.black.opacity(0.5).ignoresSafeArea().onTapGesture { debugPlayer = nil }
+                    UnitDebugView(engine: engine, player: p)
+                        .background(Ink.bg)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+            }
         }
     }
 
@@ -214,6 +251,27 @@ struct BattleView: View {
             RoundedRectangle(cornerRadius: 8)
                 .stroke(engine.turnPlayerName == p.name ? Color(red: 0.94, green: 0.48, blue: 0.09) : Color.white.opacity(0.08), lineWidth: 1)
         )
+        .onLongPressGesture(minimumDuration: 0.45) { debugPlayer = p }
+    }
+
+    // 极寒飘雪（逐帧 Canvas，跟安卓同一种感觉）
+    private var snowLayer: some View {
+        TimelineView(.animation) { ctx in
+            Canvas { g, size in
+                let t = ctx.date.timeIntervalSince1970
+                for i in 0..<56 {
+                    let seed = Double(i)
+                    let x = (seed * 97).truncatingRemainder(dividingBy: max(1, size.width))
+                    let speed = 16 + (seed * 13).truncatingRemainder(dividingBy: 26)
+                    let y = ((t * speed) + seed * 57).truncatingRemainder(dividingBy: size.height + 40) - 20
+                    let r = 1.2 + (seed * 7).truncatingRemainder(dividingBy: 2.2)
+                    g.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r * 2, height: r * 2)),
+                           with: .color(Color.white.opacity(0.45)))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .ignoresSafeArea()
     }
 
     private func statusTags(_ p: Player) -> some View {
@@ -314,13 +372,7 @@ struct BattleView: View {
             )
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.1), lineWidth: 1))
             .onChange(of: engine.gameOver) { over in
-                if over {
-                    let me = engine.me
-                    let rank = me.alive ? 1 : 4
-                    RankStore.shared.settle(win: engine.winnerName == me.name, rank: rank,
-                                            players: engine.players.count,
-                                            mode: engine.mode.rawValue, aiLevel: 1)
-                }
+                if over { settleRewards() }
             }
             .onChange(of: engine.logLines.count) { _ in
                 if let last = engine.logLines.indices.last {
@@ -402,7 +454,7 @@ struct BattleView: View {
             smallButton("不出(ESC)") { engine.passTurn() }
                 .disabled(!engine.myTurn)
                 .opacity(engine.myTurn ? 1 : 0.5)
-            if !engine.training {
+            if !engine.training && !engine.noWare {
                 smallButton("仓库(Q)") { showWarehouse = true }
             }
             smallButton("暂停(P)") { showPause = true }
@@ -453,7 +505,7 @@ struct BattleView: View {
                 .padding(.top, 8)
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 8)], spacing: 8) {
-                    ForEach(CardStore.shared.owned) { o in
+                    ForEach(warehousePool) { o in
                         if let c = CardDB.card(o.id) {
                             Button {
                                 takeFromBag(c)
@@ -469,7 +521,7 @@ struct BattleView: View {
                 }
                 .padding(10)
             }
-            if CardStore.shared.owned.isEmpty {
+            if warehousePool.isEmpty {
                 Text("仓库里还没有牌，先去市场买牌或打完一局带牌回来。")
                     .font(.system(size: 11)).foregroundColor(Ink.dim)
             }
@@ -481,12 +533,60 @@ struct BattleView: View {
         .background(Ink.bg.ignoresSafeArea())
     }
 
+    private var warehousePool: [OwnedCard] {
+        engine.mode == .qin ? CardStore.shared.qinOwned : CardStore.shared.owned
+    }
+
     private func takeFromBag(_ c: Card) {
-        guard CardStore.shared.remove(c.id) else { return }
+        guard !engine.noWare else { engine.log("本局禁用仓库"); return }
+        let ok = engine.mode == .qin ? CardStore.shared.removeQin(c.id) : CardStore.shared.remove(c.id)
+        guard ok else { return }
         engine.players[0].hand.append(c)
         engine.log("从仓库取出【\(c.name)】")
     }
 
+    // 打完一局：给五中币 + 手牌进仓库 + 攒抽卡次数（训练场不算）
+    private func settleRewards() {
+        guard !didSettle else { return }
+        didSettle = true
+        let me = engine.players[0]
+        let win = engine.winnerName == me.name
+        if engine.training { return }
+        let coins: Int
+        switch engine.mode {
+        case .qin, .sanguo: coins = win ? 200 : 60
+        default: coins = win ? 150 : 50
+        }
+        AccountStore.shared.addCoins(coins)
+        DrawStore.shared.earn(1)
+
+        var got: [String] = []
+        for c in me.hand.prefix(5) {
+            if engine.mode == .qin {
+                CardStore.shared.addQin(c.id, 1)
+            } else {
+                CardStore.shared.add(c.id, 1)
+            }
+            got.append(c.name)
+        }
+        let bagName = engine.mode == .qin ? "大秦仓库" : "仓库"
+        engine.log("结算：五中币 +\(coins)，抽卡次数 +1" + (got.isEmpty ? "" : "，手牌进\(bagName)：" + got.joined(separator: "、")))
+        SoundPlayer.shared.play("dianwaimai_ok")
+    }
+
+
+    private func playCardSound(_ c: Card) {
+        let n = c.name
+        let key: String
+        if n.contains("铲车") { key = "chanche_red_sfx" }
+        else if n.contains("外卖") { key = "dianwaimai_ok" }
+        else if n.contains("海豚") { key = "dolphin_sfx" }
+        else if n.contains("硬盘") || n.contains("U盘") { key = "drive_play" }
+        else if n.contains("疯狂") || n.contains("狂轰") { key = "crazy_sfx" }
+        else if c.mainKind == "attack" { key = "spade_sfx" }
+        else { return }
+        SoundPlayer.shared.play(key)
+    }
 
     private func tapCard(index: Int, card: Card) {
         guard engine.myTurn, !engine.gameOver else { return }

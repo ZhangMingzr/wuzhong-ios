@@ -142,9 +142,10 @@ struct AccountBackupView: View {
     @State private var text = ""
     @State private var msg = ""
     @State private var ok = false
+    @State private var password = ""
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             Text("账号数据备份")
                 .font(.system(size: 22, weight: .heavy))
                 .foregroundColor(Ink.paper)
@@ -180,6 +181,45 @@ struct AccountBackupView: View {
                         .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.12)))
                 }
             }
+
+            // 加密备份：输密码导出 WZBK2，换机输同一密码恢复
+            HStack(spacing: 8) {
+                TextField("备份密码", text: $password)
+                    .textFieldStyle(PlainTextFieldStyle())
+                    .foregroundColor(Ink.paper)
+                    .padding(.horizontal, 10)
+                    .frame(width: 150, height: 34)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Ink.bg2))
+                Button {
+                    let s2 = Backup.exportEncrypted(password: password)
+                    if s2.isEmpty { ok = false; msg = "密码不能为空" }
+                    else {
+                        UIPasteboard.general.string = s2
+                        ok = true
+                        msg = "已导出加密备份（WZBK2），复制到剪贴板，共 \(s2.count) 字符"
+                    }
+                } label: {
+                    Text("加密导出")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(Ink.bg)
+                        .frame(width: 110, height: 34)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Ink.gold))
+                }
+                Button {
+                    let s3 = text.isEmpty ? (UIPasteboard.general.string ?? "") : text
+                    let r = Backup.restoreEncrypted(s3, password: password)
+                    ok = r
+                    msg = r ? "加密备份已恢复" : "恢复失败：密码不对或内容不是 WZBK2"
+                } label: {
+                    Text("解密并恢复")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(Ink.paper)
+                        .frame(width: 110, height: 34)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.12)))
+                }
+            }
+            Text("密码不进备份文件，忘了密码这份备份就解不开；老的 WZBK1 明备份照样能导入。")
+                .font(.system(size: 9.5)).foregroundColor(Ink.dim)
 
             HStack(spacing: 10) {
                 Button {
