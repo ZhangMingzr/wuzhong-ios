@@ -116,6 +116,7 @@ final class GameEngine: ObservableObject {
     @Published var attackTarget: Int = -1
 
     let mode: ModeKind
+    var sgTeam: String = "shu"
     private(set) var players: [Player] = []
     var deck: [Card] = []
     var discard: [Card] = []
@@ -157,7 +158,9 @@ final class GameEngine: ObservableObject {
     // 每张复制牌在本局还剩多少次（照安卓 copyRemain；关掉修复就每次满值）
     private var copyLeft: [String: Int] = [:]
 
-    init(mode: ModeKind, playerCount: Int, autoStart: Bool = true, training: Bool = false, pack: LabPack? = nil) {
+    init(mode: ModeKind, playerCount: Int, autoStart: Bool = true, training: Bool = false,
+         pack: LabPack? = nil, sgTeam: String = "shu") {
+        self.sgTeam = sgTeam
         self.training = training
         self.mode = mode
         if let pk = pack {
@@ -167,9 +170,41 @@ final class GameEngine: ObservableObject {
             noWare = pk.noWare
         }
         self.rng = SeededRandom(seed: UInt64(Date().timeIntervalSince1970 * 1000))
-        let count = mode == .qin ? 5 : max(2, playerCount)
         let aiNames = ["钢筋甲", "蓝精灵", "小红", "烈焰鸟", "铁管生"]
-        players.append(Player(index: 0, name: "你", isAI: false, colorIndex: 0))
+        let myName = AccountStore.shared.current.name
+        if mode == .sanguo {
+            // 三国：六人三方，照安卓 GameActivity 的 roster 顺序与血量口径
+            let team = sgTeam
+            players.append(Player(index: 0, name: myName, isAI: false, colorIndex: 1))
+            players[0].team = team
+            players[0].maxHp = 15
+            players[0].hp = team == "wei" ? 15 : 10
+            noWare = true     // 三国用专属牌库，本局不从仓库取牌
+            let roster: [(String, String)] = [("关兴", "shu"), ("张飞", "shu"),
+                                              ("曹操", "wei"), ("夏侯惇", "wei"),
+                                              ("孙权", "wu"), ("周瑜", "wu")]
+            var needShu = 0, needWei = 0, needWu = 0
+            if team == "shu" { needShu = 1; needWei = 2; needWu = 2 }
+            else if team == "wei" { needShu = 2; needWei = 1; needWu = 2 }
+            else { needShu = 2; needWei = 2; needWu = 1 }
+            var ci = 0
+            for r in roster {
+                var need = 0
+                switch r.1 { case "shu": need = needShu; case "wei": need = needWei; default: need = needWu }
+                if need <= 0 { continue }
+                switch r.1 { case "shu": needShu -= 1; case "wei": needWei -= 1; default: needWu -= 1 }
+                let u = Player(index: players.count, name: r.0, isAI: true, colorIndex: (ci % 5) + 1)
+                ci += 1
+                u.team = r.1
+                u.maxHp = 15
+                u.hp = r.1 == "wei" ? 15 : 10
+                players.append(u)
+            }
+            self.startNewGame()
+            return
+        }
+        let count = mode == .qin ? 5 : max(2, playerCount)
+        players.append(Player(index: 0, name: myName, isAI: false, colorIndex: 0))
         let qinNames = ["农民军", "秦军", "秦始皇", "匈奴"]
         for i in 1..<count {
             let n = mode == .qin ? qinNames[i - 1] : aiNames[(i - 1) % aiNames.count]
@@ -219,6 +254,14 @@ final class GameEngine: ObservableObject {
             players[2].name = "秦军"
             players[3].name = "秦始皇"
             players[4].name = "匈奴"
+        }
+        if mode == .sanguo {
+            // 三国：魏 15 血满血，蜀/吴 10 血（上限 15）
+            for p in players {
+                p.maxHp = 15
+                p.hp = p.team == "wei" ? 15 : 10
+                p.dead = false
+            }
         }
         if mode == .chaos {
             chaosCrazy = false

@@ -562,6 +562,7 @@ struct ModeStartView: View {
     var pack: LabPack? = nil
     @State private var count: Int = 4
     @State private var go: Bool = false
+    @State private var sgTeam: String = "shu"
     @State private var engine: GameEngine? = nil
 
     var body: some View {
@@ -574,10 +575,31 @@ struct ModeStartView: View {
                 .font(.system(size: 13))
                 .foregroundColor(Ink.dim)
 
+            if mode == .sanguo {
+                VStack(spacing: 10) {
+                    Text("选阵营").font(.system(size: 13)).foregroundColor(Ink.dim)
+                    HStack(spacing: 8) {
+                        ForEach([("shu", "蜀"), ("wei", "魏"), ("wu", "吴")], id: \.0) { t in
+                            Button { sgTeam = t.0 } label: {
+                                Text(t.1)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(sgTeam == t.0 ? Ink.bg : Ink.paper)
+                                    .frame(width: 70, height: 40)
+                                    .background(RoundedRectangle(cornerRadius: 8)
+                                        .fill(sgTeam == t.0 ? Ink.gold : Color.white.opacity(0.07)))
+                            }
+                        }
+                    }
+                    Text("六人三方，魏 15 血，蜀/吴 10 血")
+                        .font(.system(size: 11)).foregroundColor(Ink.dim)
+                }
+                .padding(.top, 6)
+            }
+
             VStack(spacing: 10) {
                 Text("人数").font(.system(size: 13)).foregroundColor(Ink.dim)
                 HStack(spacing: 8) {
-                    ForEach(Array(mode.minPlayers...6), id: \.self) { n in
+                    ForEach(Array((mode == .sanguo ? 6 : mode.minPlayers)...6), id: \.self) { n in
                         Button {
                             count = n
                         } label: {
@@ -596,7 +618,8 @@ struct ModeStartView: View {
             .padding(.top, 6)
 
             Button {
-                engine = GameEngine(mode: mode, playerCount: training ? max(mode.minPlayers, 6) : count, training: training, pack: pack)
+                let pc = mode == .sanguo ? 6 : (training ? max(mode.minPlayers, 6) : count)
+                engine = GameEngine(mode: mode, playerCount: pc, training: training, pack: pack, sgTeam: sgTeam)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { go = true }
             } label: {
                 Text("开始对局")

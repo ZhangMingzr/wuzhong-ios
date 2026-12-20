@@ -119,6 +119,8 @@ struct BattleView: View {
         .navigationBarHidden(true)
         .overlay { promptLayer }
         .overlay { debugLayer }
+        .overlay { if showPause { pauseWindow } }
+        .overlay { if showWarehouse { warehouseWindow } }
         .sheet(isPresented: $showUpdateNote) { UpdateNoticeView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.ignoresSafeArea()) }
     }
 
@@ -165,7 +167,9 @@ struct BattleView: View {
     private var background: some View {
         ZStack {
             Color(red: 0.059, green: 0.059, blue: 0.102).ignoresSafeArea()
-            if let ui = Art.ui(bgAsset) {
+            if bgAsset == "snowfield" {
+                SnowFieldBg()
+            } else if let ui = Art.ui(bgAsset) {
                 Image(uiImage: ui).resizable().scaledToFill()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
@@ -182,18 +186,19 @@ struct BattleView: View {
         .ignoresSafeArea()
     }
 
+    // 战场底图：照安卓 GameActivity，各模式用各自战场贴图（跟主菜单底图完全分开）
     private var bgAsset: String {
         if let b = engine.packRef?.bgAsset, !b.isEmpty { return b }
         switch engine.mode {
-        case .cold: return "menu_bg_snow"
-        case .field: return "menu_bg_grass"
-        case .volley: return "menu_bg_volley"
-        case .chaos: return "menu_bg_chaos"
-        case .qin: return "menu_bg_qin"
-        case .sanguo: return "menu_bg_sanguo"
-        case .meeting: return "menu_bg_meeting"
+        case .cold: return "snowfield"          // 极寒：代码画的雪地
+        case .field: return "grass_bg"
+        case .volley: return "volley_bg"
+        case .chaos: return "warehouse_bg"
+        case .qin: return "qin_bg"
+        case .sanguo: return "sanguo_bg"
+        case .meeting: return "meeting_bg"
         case .river: return "river_field"
-        default: return "menu_bg_classic"
+        default: return ""
         }
     }
 
@@ -215,12 +220,7 @@ struct BattleView: View {
     private func opponentCell(_ p: Player) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 5) {
-                ZStack {
-                    Circle().fill(colorFor(p.colorIndex)).frame(width: 22, height: 22)
-                    Text(String(p.name.prefix(1)))
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(.white)
-                }
+                aiAvatar(p, size: 22)
                 Text(p.name)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(p.alive ? Color(red: 0.918, green: 0.949, blue: 1) : Color.gray)
@@ -397,10 +397,7 @@ struct BattleView: View {
         let p = engine.me
         return VStack(spacing: 4) {
             HStack(spacing: 6) {
-                ZStack {
-                    Circle().fill(Color(red: 0.29, green: 0.62, blue: 1)).frame(width: 26, height: 26)
-                    Text("你").font(.system(size: 12, weight: .bold)).foregroundColor(.white)
-                }
+                AvatarView(size: 26)
                 Text(p.name)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(Color(red: 0.918, green: 0.949, blue: 1))
@@ -457,7 +454,7 @@ struct BattleView: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 4)
         }
-        .frame(height: 128 * cardScale)
+        .frame(height: 66 * 241.0 / 160.0 * cardScale + 10)
     }
 
     // MARK: 底部按钮（照安卓：右下角一排小键 不出 / 仓库 / 暂停）
@@ -474,8 +471,6 @@ struct BattleView: View {
             smallButton("暂停(P)") { showPause = true }
         }
         .frame(height: 30)
-        .sheet(isPresented: $showPause) { pauseSheet }
-        .sheet(isPresented: $showWarehouse) { warehouseSheet }
     }
 
     private func smallButton(_ title: String, _ action: @escaping () -> Void) -> some View {
@@ -491,29 +486,46 @@ struct BattleView: View {
         .buttonStyle(PlainButtonStyle())
     }
 
-    private var pauseSheet: some View {
-        VStack(spacing: 12) {
-            Text("暂停").font(.system(size: 20, weight: .heavy)).foregroundColor(Ink.paper)
-            Text("第 \(engine.roundNo) 轮 · \(engine.turnPlayerName)").font(.system(size: 11)).foregroundColor(Ink.dim)
-            Button { showPause = false } label: {
-                Text("继续打").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
-                    .frame(width: 240, height: 42)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color(red: 0.94, green: 0.48, blue: 0.09)))
+    // 暂停：照安卓做成浮在对局上的窗口，背后战场保留，不整页盖掉
+    private var pauseWindow: some View {
+        ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+                .onTapGesture { showPause = false }
+            VStack(spacing: 12) {
+                HStack {
+                    Text("暂停").font(.system(size: 18, weight: .heavy)).foregroundColor(Ink.paper)
+                    Spacer()
+                    Button { showPause = false } label: {
+                        Text("✕").font(.system(size: 14, weight: .bold)).foregroundColor(Ink.dim)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+                Text("第 \(engine.roundNo) 轮 · \(engine.turnPlayerName)")
+                    .font(.system(size: 11)).foregroundColor(Ink.dim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button { showPause = false } label: {
+                    Text("继续打").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                        .frame(maxWidth: .infinity).frame(height: 42)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color(red: 0.94, green: 0.48, blue: 0.09)))
+                }
+                Button { showPause = false; presentation.wrappedValue.dismiss() } label: {
+                    Text("退出这局").font(.system(size: 14, weight: .semibold)).foregroundColor(Ink.paper)
+                        .frame(maxWidth: .infinity).frame(height: 40)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.1)))
+                }
+                Button { showPause = false; _ = GameEngine.savedGame } label: {
+                    Text("存档并退出").font(.system(size: 13)).foregroundColor(Ink.dim)
+                }
             }
-            Button { showPause = false; presentation.wrappedValue.dismiss() } label: {
-                Text("退出这局").font(.system(size: 14, weight: .semibold)).foregroundColor(Ink.paper)
-                    .frame(width: 240, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.1)))
-            }
-            Button { showPause = false; _ = GameEngine.savedGame } label: {
-                Text("存档并退出").font(.system(size: 13)).foregroundColor(Ink.dim)
-            }
+            .padding(18)
+            .frame(width: 300)
+            .background(Ink.bg.opacity(0.98))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.14), lineWidth: 1))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.ignoresSafeArea())
     }
 
-    private var warehouseSheet: some View {
+    private var warehouseWindow: some View {
         VStack(spacing: 8) {
             Text("仓库（取牌进手）").font(.system(size: 17, weight: .heavy)).foregroundColor(Ink.paper)
                 .padding(.top, 8)
@@ -543,8 +555,10 @@ struct BattleView: View {
                 Text("关闭").font(.system(size: 13)).foregroundColor(Ink.dim).padding(.bottom, 10)
             }
         }
+        .padding(.horizontal, 14)
+        .frame(maxWidth: 640, maxHeight: 420)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.ignoresSafeArea())
+        .background(Ink.bg.opacity(0.98).ignoresSafeArea())
     }
 
     private var warehousePool: [OwnedCard] {
@@ -901,6 +915,34 @@ struct BattleView: View {
         }
     }
 
+    // 照安卓 aiAvatarRes：三个有名 AI 各有专属头像图，其余用默认小人
+    @ViewBuilder
+    private func aiAvatar(_ p: Player, size: CGFloat) -> some View {
+        let asset: String = {
+            if !p.isAI { return "" }
+            switch p.name {
+            case "烈焰鸟": return "av_lieyanniao"
+            case "铁管生": return "av_tieguansheng"
+            case "蓝精灵": return "av_lanjingling"
+            default: return "enemy_avatar"
+            }
+        }()
+        if !asset.isEmpty, let ui = Art.ui(asset) {
+            Image(uiImage: ui)
+                .resizable().scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
+        } else {
+            ZStack {
+                Circle().fill(colorFor(p.colorIndex)).frame(width: size, height: size)
+                Text(String(p.name.prefix(1)))
+                    .font(.system(size: size * 0.5, weight: .bold))
+                    .foregroundColor(.white)
+            }
+        }
+    }
+
     private func colorFor(_ i: Int) -> Color {
         let colors: [Color] = [
             Color(red: 0.29, green: 0.62, blue: 1),
@@ -920,84 +962,34 @@ struct CardFace: View {
     var width: CGFloat
     var compact: Bool = false
 
-    private var artH: CGFloat { width * 1.05 }
-    private var nameH: CGFloat { max(12, width * 0.19) }
+    // 牌面贴图原始比例 160×241，整张牌就是贴图，下面不再挂名字/说明文字
+    private var artH: CGFloat { width * 241.0 / 160.0 }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                if let ui = Art.ui(CardDB.assetName(card.id)) {
-                    Image(uiImage: ui)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: width, height: artH)
-                        .clipped()
-                } else {
+        Group {
+            if let ui = Art.ui(CardDB.assetName(card.id)) {
+                Image(uiImage: ui)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: width, height: artH)
+                    .clipped()
+            } else {
+                ZStack {
                     Rectangle().fill(Color(red: 0.13, green: 0.16, blue: 0.2))
-                        .frame(width: width, height: artH)
+                    Text(card.name)
+                        .font(.system(size: max(7, width * 0.13), weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(2)
+                        .padding(2)
                 }
-                LinearGradient(colors: [.black.opacity(0.35), .clear],
-                               startPoint: .top, endPoint: .center)
-                    .frame(width: width, height: artH * 0.35)
-                HStack(spacing: 1) {
-                    ForEach(0..<card.starCount, id: \.self) { _ in
-                        Image(systemName: "star.fill")
-                            .font(.system(size: max(5, width * 0.07)))
-                            .foregroundColor(card.redStar == true ? Color(red: 1, green: 0.36, blue: 0.32)
-                                                                  : Color(red: 1, green: 0.79, blue: 0.36))
-                    }
-                }
-                .padding(.horizontal, 3)
-                .padding(.top, 2)
-            }
-            ZStack {
-                LinearGradient(colors: kindColors, startPoint: .leading, endPoint: .trailing)
-                Text(card.name)
-                    .font(.system(size: max(7, width * 0.115), weight: .bold))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .padding(.horizontal, 2)
-            }
-            .frame(width: width, height: nameH)
-
-            if !compact {
-                Text(card.skillList.first?.text ?? "")
-                    .font(.system(size: max(5.5, width * 0.078)))
-                    .foregroundColor(Color(red: 0.78, green: 0.82, blue: 0.87))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
-                    .frame(width: width - 4, height: max(14, width * 0.3), alignment: .top)
-                    .padding(.horizontal, 2)
-                    .padding(.top, 1)
-                    .background(Color(red: 0.07, green: 0.08, blue: 0.1))
+                .frame(width: width, height: artH)
             }
         }
-        .frame(width: width)
-        .clipShape(RoundedRectangle(cornerRadius: max(4, width * 0.07)))
+        .clipShape(RoundedRectangle(cornerRadius: max(3, width * 0.05)))
         .overlay(
-            RoundedRectangle(cornerRadius: max(4, width * 0.07))
-                .stroke(borderColor, lineWidth: 1.4)
+            RoundedRectangle(cornerRadius: max(3, width * 0.05))
+                .stroke(Color.white.opacity(0.18), lineWidth: 1)
         )
-    }
-
-    private var kindColors: [Color] {
-        switch card.mainKind {
-        case "attack": return [Color(red: 0.55, green: 0.16, blue: 0.14), Color(red: 0.36, green: 0.1, blue: 0.1)]
-        case "def": return [Color(red: 0.14, green: 0.32, blue: 0.5), Color(red: 0.09, green: 0.2, blue: 0.33)]
-        case "equip": return [Color(red: 0.42, green: 0.3, blue: 0.1), Color(red: 0.28, green: 0.19, blue: 0.06)]
-        case "control": return [Color(red: 0.35, green: 0.2, blue: 0.45), Color(red: 0.22, green: 0.12, blue: 0.3)]
-        default: return [Color(red: 0.2, green: 0.24, blue: 0.3), Color(red: 0.13, green: 0.16, blue: 0.2)]
-        }
-    }
-
-    private var borderColor: Color {
-        if card.redStar == true { return Color(red: 0.85, green: 0.25, blue: 0.22) }
-        switch card.starCount {
-        case 5: return Color(red: 0.95, green: 0.72, blue: 0.3)
-        case 4: return Color(red: 0.72, green: 0.6, blue: 0.9)
-        default: return Color.white.opacity(0.22)
-        }
     }
 }
 
@@ -1034,5 +1026,43 @@ struct KeyCatcher: UIViewRepresentable {
     }
     func updateUIView(_ uiView: KeyUIView, context: Context) {
         if !uiView.isFirstResponder { uiView.becomeFirstResponder() }
+    }
+}
+
+
+// 极寒战场底：照安卓 SnowBg（冷蓝天空 + 地平线 + 厚雪层 + 雪堆起伏）
+struct SnowFieldBg: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack(alignment: .top) {
+                LinearGradient(colors: [Color(red: 0.435, green: 0.659, blue: 0.808),
+                                        Color(red: 0.655, green: 0.796, blue: 0.894),
+                                        Color(red: 0.839, green: 0.910, blue: 0.961)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: h * 0.58)
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    LinearGradient(colors: [Color(red: 0.957, green: 0.980, blue: 1.0),
+                                            Color(red: 0.890, green: 0.937, blue: 0.976),
+                                            Color(red: 0.788, green: 0.871, blue: 0.933)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .frame(height: h * 0.5)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                Ellipse().fill(Color.white.opacity(0.80))
+                    .frame(width: w * 0.70, height: h * 0.15)
+                    .offset(x: -w * 0.20, y: h * 0.54)
+                Ellipse().fill(Color.white.opacity(0.80))
+                    .frame(width: w * 0.75, height: h * 0.14)
+                    .offset(x: w * 0.18, y: h * 0.56)
+                Ellipse().fill(Color(red: 0.863, green: 0.922, blue: 0.969).opacity(0.60))
+                    .frame(width: w * 0.80, height: h * 0.16)
+                    .offset(x: -w * 0.20, y: h * 0.64)
+            }
+            .frame(width: w, height: h)
+            .clipped()
+        }
+        .ignoresSafeArea()
     }
 }
