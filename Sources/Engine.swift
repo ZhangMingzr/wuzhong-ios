@@ -495,7 +495,7 @@ final class GameEngine: ObservableObject {
                     if landed > 0 { self.applyHitExtras(attacker: attacker, defender: defender, skill: skill) }
                 }
                 // 命中后附带控制
-                if defender.alive && !gameOver && (skill.b(skill.withControl) || skill.b(skill.control)) {
+                if defender.alive && !self.gameOver && (skill.b(skill.withControl) || skill.b(skill.control)) {
                     self.applyControl(attacker: attacker, target: defender, turns: skill.ctrlTurns ?? 1)
                 }
                 if remaining > 1 {
@@ -702,8 +702,8 @@ final class GameEngine: ObservableObject {
                 target.reviveOnce = false
                 target.hp = target.maxHp
                 self.log("\(target.name)的司母戒顶触发，满血复活！")
-            } else if target.deadsave {
-                target.deadsave = false
+            } else if target.deathsave {
+                target.deathsave = false
                 target.hp = 1
                 self.removeEquip(target, eq: "deathsave")
                 self.log("\(target.name)的免死护符挡下了致命伤，回到 1 血")
@@ -808,7 +808,7 @@ final class GameEngine: ObservableObject {
         p.equips.append(card)
         switch skill.eq {
         case "ondraw": p.ondraw = true
-        case "deathsave": p.deadsave = true
+        case "deathsave": p.deathsave = true
         case "bonusdmg": p.bonusDmg += skill.i(skill.val)
         case "immuno_magic": p.immunoMagic = skill.i(skill.turns)
         default: break
