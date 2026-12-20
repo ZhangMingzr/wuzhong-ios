@@ -52,5 +52,11 @@
     <true/>
     <key>UIUserInterfaceStyle</key>
     <string>Dark</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_wzcard._tcp</string>
+    </array>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>联机对战需要在同一 Wi-Fi 下发现附近的房间</string>
 </dict>
 </plist>
