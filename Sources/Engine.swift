@@ -76,8 +76,8 @@ final class Player: Identifiable {
     }
 }
 
-struct DefenseRequest: Identifiable {
-    let id = UUID()
+struct DefenseRequest: Identifiable, Codable {
+    var id = UUID()
     var attackerName: String
     var cardName: String
     var dmg: Int
@@ -108,6 +108,13 @@ final class GameEngine: ObservableObject {
     var turnIdx: Int = 0
     var pendingGas: Int = 0
     private var turnChain: Int = 0
+
+    // 联机：本机不操控的第 index 位玩家由远端操作，主机跑引擎、把状态推过去
+    var remoteIndex: Int? = nil
+    var onStateText: ((String) -> Void)? = nil
+    var onPromptText: ((String) -> Void)? = nil
+    private var lastStateSent: Double = 0
+    private var pendingRemoteDefense: ((Card?, Skill?) -> Void)? = nil
     var aiDelay: Double = 0.85
 
     private var rng: SeededRandom
@@ -152,7 +159,39 @@ final class GameEngine: ObservableObject {
         self.beginTurn()
     }
 
-    private func bump() { tick += 1 }
+    private func bump() {
+        tick += 1
+        pushState(force: false)
+    }
+
+    func pushState(force: Bool) {
+        guard let ri = remoteIndex, let cb = onStateText else { return }
+        let now = Date().timeIntervalSince1970
+        if !force && now - lastStateSent < 0.12 { return }
+        lastStateSent = now
+        let snap = snapshot(for: ri)
+        if let data = try? JSONEncoder().encode(snap),
+           let text = String(data: data, encoding: .utf8) {
+            cb(text)
+        }
+    }
+
+    func snapshot(for index: Int) -> StateSnap {
+        var ps: [PlayerSnap] = []
+        for p in players {
+            ps.append(PlayerSnap(name: p.name, hp: max(0, p.hp), maxHp: p.maxHp,
+                                 handCount: p.hand.count, equips: p.equips.map { $0.name },
+                                 dead: !p.alive, controlled: p.controlled, virus: p.virus,
+                                 dot: p.dot, bonus: p.bonusDmg, sleep: p.sleep,
+                                 colorIndex: p.colorIndex, isMe: p.index == index))
+        }
+        let hand = (index >= 0 && index < players.count) ? players[index].hand : []
+        return StateSnap(players: ps, hand: hand, log: logLines,
+                         battle: battleCard, turnName: turnPlayerName,
+                         myTurn: index >= 0 && turnIdx == index && !gameOver && currentPlayer()?.controlled == false,
+                         gameOver: gameOver, winner: winnerName, round: roundNo,
+                         modeTitle: mode.title)
+    }
 
     func log(_ t: String) {
         logLines.append(t)
@@ -297,7 +336,11 @@ final class GameEngine: ObservableObject {
         turnChain = 0
         turnPlayerName = p.name
         self.bump()
-        if p.isAI {
+        if let ri = remoteIndex, p.index == ri {
+            myTurn = false
+            busy = false
+            self.pushState(force: true)
+        } else if p.isAI {
             myTurn = false
             busy = true
             self.schedule(after: aiDelay) { self.aiTurn(p) }
@@ -342,10 +385,27 @@ final class GameEngine: ObservableObject {
     // MARK: 出牌（人类）
 
     func humanPlay(handIndex: Int, skillIndex: Int, targetIndex: Int?) {
-        guard !gameOver, myTurn, !busy else { return }
-        let p = me
+        play(playerIndex: 0, handIndex: handIndex, skillIndex: skillIndex, targetIndex: targetIndex)
+    }
+
+    func remotePlay(handIndex: Int, skillIndex: Int, targetIndex: Int?) {
+        guard let ri = remoteIndex else { return }
+        play(playerIndex: ri, handIndex: handIndex, skillIndex: skillIndex, targetIndex: targetIndex)
+    }
+
+    func remotePass() {
+        guard let ri = remoteIndex, currentPlayer()?.index == ri, !gameOver else { return }
+        self.log("\(players[ri].name)选择不出牌")
+        busy = true
+        self.schedule(after: 0.35) { self.nextTurn() }
+    }
+
+    private func play(playerIndex: Int, handIndex: Int, skillIndex: Int, targetIndex: Int?) {
+        guard !gameOver, !busy, playerIndex >= 0, playerIndex < players.count else { return }
+        let p = players[playerIndex]
+        guard currentPlayer() === p else { return }
         guard p.alive, handIndex >= 0, handIndex < p.hand.count else { return }
-        guard !p.controlled else { self.log("你被控住了，不能主动出牌"); return }
+        guard !p.controlled else { self.log("\(p.name)被控住了，不能主动出牌"); return }
         let card = p.hand[handIndex]
         guard skillIndex >= 0, skillIndex < card.skillList.count else { return }
         let skill = card.skillList[skillIndex]
@@ -358,7 +418,7 @@ final class GameEngine: ObservableObject {
         busy = true
         battleCard = card
         battleDefenseCard = nil
-        self.log("你打出【\(card.name)】：\(skill.text ?? "")")
+        self.log("\(p.name)打出【\(card.name)】：\(skill.text ?? "")")
         self.bump()
 
         switch skill.kind {
@@ -458,6 +518,7 @@ final class GameEngine: ObservableObject {
                 var finalDmg = dmg
                 var controlled = false
                 if let dc = defCard, let ds = defSkill {
+                    SoundPlayer.shared.play("defend_sfx")
                     self.battleDefenseCard = dc
                     self.discard.append(dc)
                     self.log("\(defender.name)用【\(dc.name)】防御")
@@ -525,6 +586,24 @@ final class GameEngine: ObservableObject {
     private func promptDefense(defender: Player, attacker: Player, card: Card, dmg: Int, ele: String, isControl: Bool, completion: @escaping (Card?, Skill?) -> Void) {
         if gameOver || !defender.alive { completion(nil, nil); return }
         let valid = self.validDefenseIndexes(defender: defender, ele: ele, isControl: isControl)
+        if let ri = remoteIndex, defender.index == ri {
+            if valid.isEmpty {
+                self.log("\(defender.name)没有能挡的牌，硬吃这一下")
+                self.pushState(force: true)
+                completion(nil, nil)
+                return
+            }
+            let req = DefenseRequest(attackerName: attacker.name, cardName: card.name, dmg: dmg,
+                                     ele: ele, isControl: isControl, validIndexes: valid)
+            self.pendingRemoteDefense = completion
+            self.pushState(force: true)
+            if let cb = self.onPromptText,
+               let data = try? JSONEncoder().encode(req),
+               let text = String(data: data, encoding: .utf8) {
+                cb(text)
+            }
+            return
+        }
         if defender.isAI {
             if let idx = self.aiPickDefense(defender: defender, valid: valid, dmg: dmg) {
                 let c = defender.hand[idx]
@@ -550,6 +629,21 @@ final class GameEngine: ObservableObject {
     }
 
     private var pendingDefenseHandler: ((Card?, Skill?) -> Void)? = nil
+
+    func remoteDefend(handIndex: Int?) {
+        guard let handler = pendingRemoteDefense, let ri = remoteIndex else { return }
+        pendingRemoteDefense = nil
+        if let idx = handIndex, idx >= 0, idx < players[ri].hand.count {
+            let c = players[ri].hand.remove(at: idx)
+            let s = c.skillList.filter { $0.kind == "def" }.first
+            self.bump()
+            handler(c, s)
+        } else {
+            self.log("\(players[ri].name)没有防御")
+            self.bump()
+            handler(nil, nil)
+        }
+    }
 
     func humanDefend(handIndex: Int?) {
         guard let handler = pendingDefenseHandler else { return }
@@ -694,6 +788,10 @@ final class GameEngine: ObservableObject {
         if dmg <= 0 { return 0 }
 
         target.hp = max(0, target.hp - dmg)
+        SoundPlayer.shared.play(dmg >= 3 ? "hit2" : "hit1")
+        if UserDefaults.standard.object(forKey: "vibrate_on") as? Bool ?? true {
+            UIImpactFeedbackGenerator(style: dmg >= 3 ? .heavy : .light).impactOccurred()
+        }
         if let s = source { target.hate[s.index, default: 0] += dmg }
         self.log("\(target.name)受到 \(dmg) 点\(eleName(ele))伤害，剩 \(max(0, target.hp))")
 

@@ -15,9 +15,13 @@ struct BattleView: View {
     var body: some View {
         ZStack {
             background
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 opponentRow
-                battleZone
+                HStack(alignment: .top, spacing: 8) {
+                    battleZone
+                    logBox.frame(width: 330)
+                }
+                .frame(maxHeight: .infinity)
                 myPanel
                 handRow
                 bottomBar
@@ -63,7 +67,7 @@ struct BattleView: View {
             }
             .padding(.vertical, 2)
         }
-        .frame(height: 74)
+        .frame(height: 56)
     }
 
     private func opponentCell(_ p: Player) -> some View {
@@ -180,7 +184,7 @@ struct BattleView: View {
                         .foregroundColor(.white.opacity(0.55))
                 }
             }
-            .frame(height: 118)
+            .frame(maxHeight: .infinity)
 
             logBox
         }
@@ -200,7 +204,7 @@ struct BattleView: View {
                 }
                 .padding(6)
             }
-            .frame(height: 108)
+            .frame(maxHeight: .infinity)
             .background(
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Color(red: 0.043, green: 0.078, blue: 0.12).opacity(0.7))
@@ -266,7 +270,7 @@ struct BattleView: View {
                     Button {
                         tapCard(index: idx, card: card)
                     } label: {
-                        CardFace(card: card, width: 74)
+                        CardFace(card: card, width: 62)
                             .opacity(engine.myTurn ? 1 : 0.55)
                     }
                     .buttonStyle(PlainButtonStyle())
@@ -274,7 +278,7 @@ struct BattleView: View {
             }
             .padding(.vertical, 4)
         }
-        .frame(height: 128)
+        .frame(height: 96)
         .background(
             RoundedRectangle(cornerRadius: 8)
                 .fill(Color.black.opacity(0.35))

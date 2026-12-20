@@ -21,70 +21,121 @@ struct RootView: View {
     }
 }
 
-// MARK: - 主菜单
+// MARK: - 主菜单（横屏图标格）
 
 struct MenuView: View {
+    @ObservedObject var account = AccountStore.shared
+
     var body: some View {
         ZStack {
-            menuBackground
-            Ink.bg.opacity(0.55).ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                Spacer(minLength: 40)
-
-                VStack(spacing: 8) {
+            background
+            HStack(spacing: 0) {
+                // 左：标题 + 账号
+                VStack(alignment: .leading, spacing: 10) {
                     Text("五中装备牌")
-                        .font(.system(size: 40, weight: .heavy))
+                        .font(.system(size: 34, weight: .heavy))
                         .foregroundColor(Ink.paper)
-                        .shadow(color: .black.opacity(0.6), radius: 6, y: 3)
-                    Text("iPhone 原生版")
-                        .font(.system(size: 13, weight: .medium))
+                        .shadow(color: .black.opacity(0.7), radius: 6, y: 3)
+                    Text("iPhone 原生版 v0.3.0")
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundColor(Ink.gold)
-                        .tracking(3)
+                        .tracking(2)
+
+                    HStack(spacing: 8) {
+                        Circle().fill(avatarColors[account.current.avatar % avatarColors.count])
+                            .frame(width: 34, height: 34)
+                            .overlay(Text(String(account.current.name.prefix(1)))
+                                        .font(.system(size: 15, weight: .bold))
+                                        .foregroundColor(.white))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(account.current.name)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(Ink.paper)
+                            Text("五中币 \(account.current.coins)")
+                                .font(.system(size: 11))
+                                .foregroundColor(Ink.gold)
+                        }
+                    }
+                    .padding(.top, 6)
+
+                    Spacer()
+
+                    Text("牌库 \(CardDB.count) 张")
+                        .font(.system(size: 11))
+                        .foregroundColor(Ink.paper.opacity(0.5))
                 }
+                .padding(.leading, 34)
+                .padding(.vertical, 26)
+                .frame(width: 250, alignment: .leading)
 
-                Spacer(minLength: 32)
-
+                // 右：功能格
+                let items = menuItems
                 VStack(spacing: 12) {
-                    NavigationLink(destination: GalleryView()) {
-                        Text("卡牌图鉴")
+                    ForEach(0..<2, id: \.self) { row in
+                        HStack(spacing: 12) {
+                            ForEach(0..<3, id: \.self) { col in
+                                let i = row * 3 + col
+                                if i < items.count {
+                                    NavigationLink(destination: items[i].dest) {
+                                        menuCell(items[i].title, items[i].icon)
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                }
+                            }
+                        }
                     }
-                    .buttonStyle(InkButtonStyle(filled: true))
-
-                    NavigationLink(destination: ModeListView()) {
-                        Text("开始对局")
-                    }
-                    .buttonStyle(InkButtonStyle())
-
-                    NavigationLink(destination: SettingsView()) {
-                        Text("设置")
-                    }
-                    .buttonStyle(InkButtonStyle())
-
-                    NavigationLink(destination: AboutView()) {
-                        Text("关于")
-                    }
-                    .buttonStyle(InkButtonStyle())
                 }
-                .padding(.horizontal, 44)
-
-                Spacer()
-
-                Text("v0.1.0  牌库 \(CardDB.count) 张")
-                    .font(.system(size: 11))
-                    .foregroundColor(Ink.paper.opacity(0.55))
-                    .padding(.bottom, 20)
+                .padding(.trailing, 26)
+                .frame(maxWidth: .infinity)
             }
         }
         .navigationBarHidden(true)
+        .onAppear { SoundPlayer.shared.startBGM() }
     }
 
-    private var menuBackground: some View {
-        Group {
+    private struct MenuItem {
+        var title: String
+        var icon: String
+        var dest: AnyView
+    }
+
+    private var menuItems: [MenuItem] {
+        [
+            MenuItem(title: "开始对局", icon: "gamecontroller.fill", dest: AnyView(ModeListView())),
+            MenuItem(title: "联机对战", icon: "wifi", dest: AnyView(NetMenuView())),
+            MenuItem(title: "卡牌图鉴", icon: "square.grid.2x2.fill", dest: AnyView(GalleryView())),
+            MenuItem(title: "账号", icon: "person.crop.circle.fill", dest: AnyView(AccountView())),
+            MenuItem(title: "设置", icon: "gearshape.fill", dest: AnyView(SettingsScreen())),
+            MenuItem(title: "关于", icon: "info.circle.fill", dest: AnyView(AboutView()))
+        ]
+    }
+
+    private func menuCell(_ title: String, _ icon: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 30))
+                .foregroundColor(Ink.gold)
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(Ink.paper)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 96)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.white.opacity(0.06))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Ink.gold.opacity(0.3), lineWidth: 1)
+        )
+    }
+
+    private var background: some View {
+        ZStack {
+            Ink.bg
             if let ui = UIImage(named: "menu_bg_classic") {
-                Image(uiImage: ui).resizable().scaledToFill()
-            } else {
-                Ink.bg
+                Image(uiImage: ui).resizable().scaledToFill().opacity(0.5).ignoresSafeArea()
             }
         }
         .ignoresSafeArea()
