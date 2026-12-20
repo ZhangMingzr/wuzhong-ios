@@ -22,7 +22,10 @@ enum CrashLog {
                     let path = CrashLog.fileURL.path
                     let fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0o644)
                     if fd >= 0 {
-                        _ = d.withUnsafeBytes { write(fd, $0.baseAddress, d.count) }
+                        _ = d.withUnsafeBytes { (buf: UnsafeRawBufferPointer) -> Int in
+                            guard let base = buf.baseAddress else { return 0 }
+                            return Darwin.write(fd, base, d.count)
+                        }
                         close(fd)
                     }
                 }
