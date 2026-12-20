@@ -57,6 +57,14 @@ final class Player: Identifiable {
     var xiangyu: Bool = false       // 大秦：项羽状态（无防御，血<3 自刎）
     var qinKing: Bool = false       // 大秦：秦始皇（每回合抓人修长城）
     var qinRevived: Bool = false    // 大秦：已用掉一次满血复活
+    // 训练场/标签口径与安卓对齐用（安卓引擎里这些是真状态）
+    var curseSlideLeft: Int = 0     // 滑飞
+    var dodgeCount: Int = 0         // 闪避
+    var spyLeft: Int = 0            // 伪装
+    var snowmanLeft: Int = 0        // 雪人
+    var keepWarm: Int = 0           // 保暖
+    var slipLeft: Int = 0           // 滑倒
+    var physBlock: Int = 0          // 防御+N
 
     var id: Int { index }
 

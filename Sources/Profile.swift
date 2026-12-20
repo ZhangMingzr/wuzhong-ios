@@ -497,8 +497,8 @@ struct RankUpOverlay: View {
         }
 
         // 4) 金环扩散（两道）
-        ring(&g, cx: cx, cy: cy, from: 0.16, to: 0.70, r0: 62, r1: 150, fade: fade, maxA: 0.75, t: t)
-        ring(&g, cx: cx, cy: cy, from: 0.30, to: 0.90, r0: 62, r1: 210, fade: fade, maxA: 0.42, t: t)
+        ring(g, cx: cx, cy: cy, from: 0.16, to: 0.70, r0: 62, r1: 150, fade: fade, maxA: 0.75, t: t)
+        ring(g, cx: cx, cy: cy, from: 0.30, to: 0.90, r0: 62, r1: 210, fade: fade, maxA: 0.42, t: t)
 
         // 5) 徽章
         let bp = clamp((t - 0.07) / 0.24)
@@ -530,12 +530,12 @@ struct RankUpOverlay: View {
         g.draw(g.resolve(short), at: CGPoint(x: cx, y: cy), anchor: .center)
 
         // 6) 文案
-        drawText(&g, "段 位 提 升", size: 17, color: Color(red: 1, green: 0.851, blue: 0.541),
+        drawText(g, "段 位 提 升", size: 17, color: Color(red: 1, green: 0.851, blue: 0.541),
                  x: cx, y: cy + 118, from: 0.26, dur: 0.12, t: t, fade: fade)
-        drawText(&g, RankStore.tiers[min(RankStore.tiers.count - 1, max(0, toTier))], size: 44, color: .white,
+        drawText(g, RankStore.tiers[min(RankStore.tiers.count - 1, max(0, toTier))], size: 44, color: .white,
                  x: cx, y: cy + 176, from: 0.34, dur: 0.18, t: t, fade: fade)
         let fromName = RankStore.tiers[min(RankStore.tiers.count - 1, max(0, fromTier))]
-        drawText(&g, "\(fromName)  →  \(RankStore.tiers[min(RankStore.tiers.count - 1, max(0, toTier))])",
+        drawText(g, "\(fromName)  →  \(RankStore.tiers[min(RankStore.tiers.count - 1, max(0, toTier))])",
                  size: 15, color: Color(red: 0.722, green: 0.780, blue: 0.863),
                  x: cx, y: cy + 210, from: 0.44, dur: 0.14, t: t, fade: fade)
 
@@ -549,7 +549,7 @@ struct RankUpOverlay: View {
         }
     }
 
-    private func ring(_ g: inout GraphicsContext, cx: CGFloat, cy: CGFloat,
+    private func ring(_ g: GraphicsContext, cx: CGFloat, cy: CGFloat,
                       from: Double, to: Double, r0: CGFloat, r1: CGFloat,
                       fade: Double, maxA: Double, t: Double) {
         let v = clamp((t - from) / (to - from))
@@ -561,7 +561,7 @@ struct RankUpOverlay: View {
                  lineWidth: 3.2 * CGFloat(1 - v) + 0.8)
     }
 
-    private func drawText(_ g: inout GraphicsContext, _ s: String, size: CGFloat, color: Color,
+    private func drawText(_ g: GraphicsContext, _ s: String, size: CGFloat, color: Color,
                           x: CGFloat, y: CGFloat, from: Double, dur: Double, t: Double, fade: Double) {
         let v = clamp((t - from) / dur)
         if v <= 0 { return }

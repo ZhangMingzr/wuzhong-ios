@@ -274,6 +274,13 @@ struct TrainingPanel: View {
         if p.permPhysBlock > 0 { t.append("永久防御+\(p.permPhysBlock)") }
         if p.bonusDmg > 0 { t.append("伤害+\(p.bonusDmg)") }
         if p.reflectAllMagic > 0 { t.append("屁\(p.reflectAllMagic)") }
+        if p.curseSlideLeft > 0 { t.append("滑飞\(p.curseSlideLeft)") }
+        if p.dodgeCount > 0 { t.append("闪避\(p.dodgeCount)") }
+        if p.spyLeft > 0 { t.append("伪装\(p.spyLeft)") }
+        if p.snowmanLeft > 0 { t.append("雪人\(p.snowmanLeft)") }
+        if p.keepWarm > 0 { t.append("保暖\(p.keepWarm)") }
+        if p.slipLeft > 0 { t.append("滑倒\(p.slipLeft)") }
+        if p.physBlock > 0 { t.append("防御+\(p.physBlock)") }
         if !p.hate.isEmpty { t.append("集火") }
         if p.xiangyu { t.append("项羽") }
         return t.isEmpty ? "状态 · 正常" : "状态 · " + t.joined(separator: "  ")
@@ -288,9 +295,10 @@ struct TagPanel: View {
 
     @State private var turns = "3"
 
-    private let allTags = ["新冠", "红笔", "睡觉", "被控", "免魔", "口罩防魔", "无敌",
-                           "免控", "复活", "集火", "屁", "永久防御+",
-                           "伤害+", "伤害×2", "死亡"]
+    private let allTags = ["新冠", "红笔", "睡觉", "被控", "滑飞", "免魔",
+                           "口罩防魔", "无敌", "闪避", "免控", "复活", "伪装",
+                           "雪人", "保暖", "集火", "滑倒", "屁", "防御+",
+                           "永久防御+", "伤害+", "伤害×2", "死亡"]
 
     var body: some View {
         ZStack {
@@ -402,6 +410,13 @@ struct TagPanel: View {
         case "永久防御+": return player.permPhysBlock > 0
         case "伤害+": return player.bonusDmg > 0
         case "伤害×2": return player.dmgMul > 1
+        case "滑飞": return player.curseSlideLeft > 0
+        case "闪避": return player.dodgeCount > 0
+        case "伪装": return player.spyLeft > 0
+        case "雪人": return player.snowmanLeft > 0
+        case "保暖": return player.keepWarm > 0
+        case "滑倒": return player.slipLeft > 0
+        case "防御+": return player.physBlock > 0
         case "死亡": return !player.alive
         default: return false
         }
@@ -430,6 +445,13 @@ struct TagPanel: View {
         case "永久防御+": player.permPhysBlock = isOn(t) ? 0 : n
         case "伤害+": player.bonusDmg = isOn(t) ? 0 : n
         case "伤害×2": player.dmgMul = isOn(t) ? 1 : 2
+        case "滑飞": player.curseSlideLeft = isOn(t) ? 0 : n
+        case "闪避": player.dodgeCount = isOn(t) ? 0 : n
+        case "伪装": player.spyLeft = isOn(t) ? 0 : n
+        case "雪人": player.snowmanLeft = isOn(t) ? 0 : n
+        case "保暖": player.keepWarm = isOn(t) ? 0 : n
+        case "滑倒": player.slipLeft = isOn(t) ? 0 : n
+        case "防御+": player.physBlock = isOn(t) ? 0 : n
         case "死亡":
             if player.alive { player.dead = true; player.hp = 0 }
             else { player.dead = false; player.hp = player.maxHp }

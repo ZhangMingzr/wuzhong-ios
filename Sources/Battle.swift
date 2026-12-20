@@ -280,6 +280,12 @@ struct BattleView: View {
             if p.virus > 0 { tag("病毒", Color(red: 0.557, green: 0.266, blue: 0.678)) }
             if p.dot > 0 { tag("红笔\(p.dotVal)", Color(red: 0.902, green: 0.494, blue: 0.133)) }
             if p.xiangyu { tag("项羽", Color(red: 0.902, green: 0.494, blue: 0.133)) }
+            if p.curseSlideLeft > 0 { tag("滑飞\(p.curseSlideLeft)", Color(red: 0.557, green: 0.266, blue: 0.678)) }
+            if p.dodgeCount > 0 { tag("闪避", Color(red: 0.204, green: 0.596, blue: 0.859)) }
+            if p.spyLeft > 0 { tag("伪装\(p.spyLeft)", Color(red: 0.608, green: 0.349, blue: 0.714)) }
+            if p.snowmanLeft > 0 { tag("雪人\(p.snowmanLeft)", Color(red: 0.365, green: 0.678, blue: 0.886)) }
+            if p.slipLeft > 0 { tag("滑倒\(p.slipLeft)", Color(red: 0.902, green: 0.494, blue: 0.133)) }
+            if p.physBlock > 0 { tag("防御+\(p.physBlock)", Color(red: 0.180, green: 0.800, blue: 0.443)) }
             if p.permPhysBlock > 0 { tag("永久防御+\(p.permPhysBlock)", Color(red: 0.086, green: 0.627, blue: 0.522)) }
             if p.roundInvincible { tag("无敌", Color(red: 0.102, green: 0.737, blue: 0.612)) }
             if p.sleep { tag("睡觉", Color(red: 0.204, green: 0.596, blue: 0.859)) }
