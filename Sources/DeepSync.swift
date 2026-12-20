@@ -68,6 +68,8 @@ struct DrawView: View {
     @ObservedObject var store = DrawStore.shared
     @State private var result: Card? = nil
     @State private var msg = ""
+    @State private var flip: CGFloat = 0
+    @State private var shine: Double = 0
 
     var body: some View {
         HStack(alignment: .top, spacing: 26) {
@@ -130,11 +132,21 @@ struct DrawView: View {
             VStack(spacing: 8) {
                 if let c = result {
                     CardFace(card: c, width: 140)
+                        .rotation3DEffect(.degrees(Double(flip)), axis: (x: 0, y: 1, z: 0))
+                        .overlay(
+                            LinearGradient(colors: [.clear, Color.white.opacity(0.55 * shine), .clear],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                                .blendMode(.screen)
+                                .mask(CardFace(card: c, width: 140))
+                        )
+                        .scaleEffect(flip == 0 ? 0.92 : 1)
                 } else {
                     RoundedRectangle(cornerRadius: 10).fill(Ink.bg2)
                         .frame(width: 140, height: 250)
                         .overlay(Text("?").font(.system(size: 44, weight: .heavy)).foregroundColor(Ink.dim))
                 }
+                Text(c(result.map { "\($0.starCount) 星" } ?? ""))
+                    .font(.system(size: 11, weight: .bold)).foregroundColor(Ink.gold)
                 Text("抽到的牌会进仓库，可在局内「仓库(Q)」取出来打").font(.system(size: 10)).foregroundColor(Ink.dim)
             }
             Spacer()
@@ -144,7 +156,15 @@ struct DrawView: View {
         .background(Ink.bg.ignoresSafeArea())
         .navigationTitle("抽卡")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: result?.id) { _ in
+            flip = 90
+            shine = 0
+            withAnimation(.easeOut(duration: 0.26)) { flip = 0 }
+            withAnimation(.easeInOut(duration: 0.7).delay(0.1)) { shine = 1 }
+        }
     }
+
+    private func c(_ t: String) -> String { result == nil ? "" : t }
 }
 
 // MARK: - 交易行（照安卓市场：挂单 / 求购 / 行情 / 我的）
