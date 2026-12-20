@@ -393,7 +393,7 @@ struct LabView: View {
                                 CardFace(card: c, width: 88)
                             }
                             Text(lc.name).font(.system(size: 11, weight: .semibold)).foregroundColor(Ink.paper).lineLimit(1)
-                            Text("\(lc.star)星 · \(lc.kind == "def" ? "格挡\(lc.value)" : "\(lc.kind == "attack" ? "伤害" : "数值")\(lc.value)")
+                            Text(skillLine(lc))
                                 .font(.system(size: 9)).foregroundColor(Ink.dim)
                             Button { lab.remove(lc.id) } label: {
                                 Text("删除").font(.system(size: 10))
@@ -411,6 +411,16 @@ struct LabView: View {
         .background(Ink.bg.ignoresSafeArea())
         .navigationTitle("实验室")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func skillLine(_ lc: LabCard) -> String {
+        let head: String
+        switch lc.kind {
+        case "def": head = "格挡"
+        case "attack": head = "伤害"
+        default: head = "数值"
+        }
+        return "\(lc.star)星 · " + head + "\(lc.value)"
     }
 
     private func field(_ title: String, _ b: Binding<String>) -> some View {
