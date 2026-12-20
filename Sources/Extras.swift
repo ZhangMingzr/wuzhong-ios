@@ -16,6 +16,8 @@ final class RankStore: ObservableObject {
     @Published var loseStreak: Int = 0 { didSet { save() } }
     @Published var protectLeft: Int = 3 { didSet { save() } }
     @Published var lastDelta: Int = 0
+    @Published var pendingTier: Int = -1
+    @Published var pendingFrom: Int = -1
 
     private var key: String { "wz_rank_\(AccountStore.shared.current.id)" }
 
@@ -28,11 +30,14 @@ final class RankStore: ObservableObject {
         games = d["games"] ?? 0
         loseStreak = d["loseStreak"] ?? 0
         protectLeft = d["protectLeft"] ?? 3
+        pendingTier = d["pendingTier"] ?? -1
+        pendingFrom = d["pendingFrom"] ?? -1
     }
 
     private func save() {
         UserDefaults.standard.set(["points": points, "best": best, "games": games,
-                                   "loseStreak": loseStreak, "protectLeft": protectLeft], forKey: key)
+                                   "loseStreak": loseStreak, "protectLeft": protectLeft,
+                                   "pendingTier": pendingTier, "pendingFrom": pendingFrom], forKey: key)
     }
 
     var tier: Int { min(Self.tiers.count - 1, max(0, points) / Self.seg) }
@@ -41,7 +46,30 @@ final class RankStore: ObservableObject {
         if tier == Self.tiers.count - 1 && points >= Self.tiers.count * Self.seg { return Self.seg }
         return max(0, points) % Self.seg
     }
-    var toNext: Int { Self.seg - progress }
+    var toNext: Int { tier == Self.tiers.count - 1 ? 0 : Self.seg - progress }
+    var isMax: Bool { tier == Self.tiers.count - 1 && points >= Self.tiers.count * Self.seg }
+    var shortName: String { Self.shorts[tier] }
+
+    private static let dayFmt: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "yyyyMMdd"; return f
+    }()
+    func claimable() -> Bool {
+        UserDefaults.standard.string(forKey: key + "_claimDay") != Self.dayFmt.string(from: Date())
+    }
+    /// 每天第一次领 5 分，返回本次真领到的分（0 = 今天领过）
+    @discardableResult
+    func claimDaily() -> Int {
+        guard claimable() else { return 0 }
+        UserDefaults.standard.set(Self.dayFmt.string(from: Date()), forKey: key + "_claimDay")
+        points = max(0, points + 5)
+        best = max(points, best)
+        return 5
+    }
+
+    func clearPending() {
+        pendingTier = -1
+        pendingFrom = -1
+    }
 
     @discardableResult
     func settle(win: Bool, rank: Int, players: Int, mode: Int, aiLevel: Int) -> Int {
@@ -74,7 +102,11 @@ final class RankStore: ObservableObject {
         best = max(points, best)
         games += 1
         if delta < 0 { loseStreak += 1 } else if win || rank == 1 { loseStreak = 0 }
-        if tier > oldTier { protectLeft = 3 }
+        if tier > oldTier {
+            protectLeft = 3
+            pendingFrom = oldTier
+            pendingTier = tier
+        }
         lastDelta = points - before
         return lastDelta
     }

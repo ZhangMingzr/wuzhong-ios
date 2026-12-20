@@ -13,13 +13,13 @@ struct BattleView: View {
     @State private var showQuitConfirm = false
     @State private var showPause = false
     @State private var showWarehouse = false
+    @State private var showTraining = false
     @State private var showUpdateNote = false
     @State private var debugPlayer: Player? = nil
     @State private var didSettle = false
     @State private var settleLines: [String] = []
     @State private var settleOpen = true
     @State private var fromBag: [String] = []
-    @State private var rankUpTier: String? = nil
     @AppStorage("strong_fx") private var strongFx: Bool = false
     @AppStorage("card_anim") private var cardAnim: Bool = false
     @AppStorage("fx_master") private var fxMaster: Bool = true
@@ -120,6 +120,15 @@ struct BattleView: View {
         .overlay { promptLayer }
         .overlay { debugLayer }
         .overlay { if showPause { pauseWindow } }
+        .overlay {
+            if showTraining {
+                TrainingPanel(engine: engine, onClose: { showTraining = false })
+            }
+        }
+        .onAppear {
+            // 安卓：从主菜单进训练场，落地就直接开调试面板
+            if engine.training { showTraining = true }
+        }
         .overlay { if showWarehouse { warehouseWindow } }
         .sheet(isPresented: $showUpdateNote) { UpdateNoticeView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.ignoresSafeArea()) }
     }
@@ -244,7 +253,7 @@ struct BattleView: View {
             }
             .frame(width: 46, height: 46)
             .overlay(RoundedRectangle(cornerRadius: 6)
-                .stroke(isTurn ? Color(red: 1, green: 0.69, blue: 0.22) : Color.clear, lineWidth: 2))
+                .strokeBorder(isTurn ? Color(red: 1, green: 0.69, blue: 0.22) : Color.clear, lineWidth: 1.5))
 
             Text(p.name)
                 .font(.system(size: 12))
@@ -480,6 +489,9 @@ struct BattleView: View {
             if !engine.training && !engine.noWare {
                 smallButton("仓库(Q)", tint: Color(red: 0.776, green: 0.565, blue: 0.165)) { showWarehouse = true }
             }
+            if engine.training {
+                smallButton("训练场(T)", tint: Color(red: 0.851, green: 0.420, blue: 0.118)) { showTraining = true }
+            }
             smallButton("暂停(P)") { showPause = true }
         }
         .frame(height: 30)
@@ -675,7 +687,6 @@ struct BattleView: View {
 
         StatsStore.shared.record(mode: engine.mode.title, rank: rankPos, players: n,
                                  win: win, coins: granted)
-        if tierAfter > tierBefore { rankUpTier = RankStore.tiers[tierAfter] }
 
         settleLines = lines
         for l in lines { engine.log(l.replacingOccurrences(of: "\n", with: " ")) }
@@ -707,6 +718,7 @@ struct BattleView: View {
             }
         case "q": if !engine.training && !engine.noWare { showWarehouse = true }
         case "p": showPause = true
+        case "t": if engine.training { showTraining = true }
         case "r": engine.restartGame()
         default: break
         }
@@ -920,9 +932,6 @@ struct BattleView: View {
                             .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.14)))
                     }
                 }
-            }
-            if let t = rankUpTier {
-                RankUpOverlay(tierName: t) { rankUpTier = nil }
             }
         }
     }

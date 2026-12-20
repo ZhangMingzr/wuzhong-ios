@@ -45,6 +45,8 @@ struct MenuView: View {
     @AppStorage("menu_mode") private var modeRaw: Int = 0
     @State private var showActivity = false
     @State private var showModeHelp = false
+    @State private var rankUpTo: Int? = nil
+    @State private var rankUpFrom: Int = 0
     @State private var showSettings = false
     @State private var startMode: ModeKind? = nil
     @State private var startTraining = false
@@ -107,11 +109,18 @@ struct MenuView: View {
                         NavigationLink(destination: ProfileView()) {
                             HStack(spacing: 0) {
                                 AvatarView(size: 30)
-                                Text(RankStore.shorts[rank.tier])
-                                    .font(.system(size: 10))
-                                    .foregroundColor(Ink.gold)
+                                Text(rank.shortName)
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(rank.claimable()
+                                                     ? Color(red: 0.165, green: 0.102, blue: 0)
+                                                     : Color(red: 1, green: 0.902, blue: 0.722))
                                     .padding(.horizontal, 7).padding(.vertical, 2)
-                                    .background(Capsule().fill(Ink.gold.opacity(0.16)))
+                                    .background(Capsule().fill(rank.claimable()
+                                                               ? Color(red: 1, green: 0.808, blue: 0.424)
+                                                               : Color(red: 1, green: 0.808, blue: 0.424).opacity(0.20)))
+                                    .overlay(Capsule().stroke(rank.claimable()
+                                                             ? Color.clear
+                                                             : Color(red: 1, green: 0.808, blue: 0.424).opacity(0.33), lineWidth: 1))
                                     .padding(.leading, 7)
                                 Text(account.current.name)
                                     .font(.system(size: 13))
@@ -246,6 +255,19 @@ struct MenuView: View {
             _ = LabStore.shared
             SoundPlayer.shared.startBGM()
             refillFan()
+            let r = RankStore.shared
+            if r.pendingTier >= 0 {
+                rankUpFrom = max(0, r.pendingFrom)
+                rankUpTo = r.pendingTier
+            }
+        }
+        .overlay {
+            if let to = rankUpTo {
+                RankUpOverlay(fromTier: rankUpFrom, toTier: to) {
+                    RankStore.shared.clearPending()
+                    rankUpTo = nil
+                }
+            }
         }
         .onChange(of: modeRaw) { _ in refillFan() }
     }

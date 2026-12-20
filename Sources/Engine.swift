@@ -171,7 +171,8 @@ final class GameEngine: ObservableObject {
         }
         self.rng = SeededRandom(seed: UInt64(Date().timeIntervalSince1970 * 1000))
         let aiNames = ["钢筋甲", "蓝精灵", "小红", "烈焰鸟", "铁管生"]
-        let myName = AccountStore.shared.current.name
+        var myName = AccountStore.shared.current.name.trimmingCharacters(in: .whitespaces)
+        if myName.isEmpty || myName == "你" { myName = "玩家" }
         if mode == .sanguo {
             // 三国：六人三方，照安卓 GameActivity 的 roster 顺序与血量口径
             let team = sgTeam
