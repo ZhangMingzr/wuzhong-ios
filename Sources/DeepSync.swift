@@ -485,7 +485,8 @@ struct ModeHelpView: View {
             }
         }
         .padding(20)
-        .frame(width: 480, maxHeight: 330)
+        .frame(width: 480)
+        .frame(maxHeight: 330)
         .background(Ink.bg)
         .cornerRadius(12)
     }
