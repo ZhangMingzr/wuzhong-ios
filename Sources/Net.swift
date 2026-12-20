@@ -111,7 +111,11 @@ final class NetHost: ObservableObject {
                 self.buffer.append(d)
                 self.drainBuffer()
             }
-            if isDone { return }
+            if isDone {
+                self.connected = false
+                self.reconnectIfNeeded()
+                return
+            }
             self.receive(on: c)
         }
     }
@@ -222,7 +226,39 @@ final class NetClient: ObservableObject {
         browser = nil
     }
 
+    private var joinedRoom: String?
+    private var retries = 0
+    private var intentionalStop = false
+
     func join(_ room: String) {
+        joinedRoom = room
+        retries = 0
+        intentionalStop = false
+        connect(room)
+    }
+
+    /// 客机断线自动重连：先试原端点，端点没了就重新搜一遍再连
+    private func reconnectIfNeeded() {
+        guard !intentionalStop, let room = joinedRoom, retries < 5 else {
+            if retries >= 5 { status = "重连 5 次都失败，退出房间重进" }
+            return
+        }
+        retries += 1
+        status = "连接断了，第 \(retries) 次重连…"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self = self, !self.intentionalStop else { return }
+            if self.endpoints[room] == nil {
+                self.browse()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                    self.connect(room)
+                }
+            } else {
+                self.connect(room)
+            }
+        }
+    }
+
+    private func connect(_ room: String) {
         guard let ep = endpoints[room] else { return }
         stopBrowse()
         let c = NWConnection(to: ep, using: .tcp)
@@ -237,6 +273,7 @@ final class NetClient: ObservableObject {
                 case .failed(let e):
                     self?.connected = false
                     self?.status = "连接失败：\(e.localizedDescription)"
+                    self?.reconnectIfNeeded()
                 case .cancelled:
                     self?.connected = false
                 default: break
@@ -255,7 +292,11 @@ final class NetClient: ObservableObject {
                 self.buffer.append(d)
                 self.drain()
             }
-            if isDone { return }
+            if isDone {
+                self.connected = false
+                self.reconnectIfNeeded()
+                return
+            }
             self.receive(on: c)
         }
     }

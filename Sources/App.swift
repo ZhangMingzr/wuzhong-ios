@@ -70,8 +70,8 @@ struct MenuView: View {
 
                 // 右：功能格
                 let items = menuItems
-                VStack(spacing: 12) {
-                    ForEach(0..<3, id: \.self) { row in
+                VStack(spacing: 8) {
+                    ForEach(0..<4, id: \.self) { row in
                         HStack(spacing: 10) {
                             ForEach(0..<4, id: \.self) { col in
                                 let i = row * 4 + col
@@ -110,6 +110,8 @@ struct MenuView: View {
             MenuItem(title: "实验室", icon: "testtube.2", dest: AnyView(LabView())),
             MenuItem(title: "排位", icon: "chart.bar.fill", dest: AnyView(RankView())),
             MenuItem(title: "兑换码", icon: "ticket.fill", dest: AnyView(RedeemView())),
+            MenuItem(title: "好友", icon: "person.2.fill", dest: AnyView(FriendsView())),
+            MenuItem(title: "备份", icon: "externaldrive.fill", dest: AnyView(AccountBackupView())),
             MenuItem(title: "账号", icon: "person.crop.circle.fill", dest: AnyView(AccountView())),
             MenuItem(title: "设置", icon: "gearshape.fill", dest: AnyView(SettingsScreen())),
             MenuItem(title: "关于", icon: "info.circle.fill", dest: AnyView(AboutView()))
@@ -119,14 +121,14 @@ struct MenuView: View {
     private func menuCell(_ title: String, _ icon: String) -> some View {
         VStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 26))
+                .font(.system(size: 21))
                 .foregroundColor(Ink.gold)
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Ink.paper)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 80)
+        .frame(height: 62)
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(Color.white.opacity(0.06))

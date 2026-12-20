@@ -451,6 +451,17 @@ final class GameEngine: ObservableObject {
                 p.ctrlTurns = max(1, p.ctrlTurns)
                 log("\(p.name)手冻僵了，这回合出不了牌")
             }
+            // 雪球乱飞：随机一个人被砸中冻一回合
+            if Int.random(in: 0..<100) < 25, let t = players.filter({ $0.alive }).randomElement() {
+                t.controlled = true
+                t.ctrlTurns = max(1, t.ctrlTurns)
+                log("一个雪球砸中\(t.name)，冻住一回合")
+            }
+            // 堆雪人：每 6 轮有人堆好雪人，挨一下免伤
+            if roundNo % 6 == 0, let t = players.filter({ $0.alive }).randomElement() {
+                t.roundInvincible = true
+                log("\(t.name)堆好一个雪人，这回合挨打不算")
+            }
         case .field:
             for q in players where q.alive && !q.hand.isEmpty {
                 let i = Int.random(in: 0..<q.hand.count)
@@ -481,11 +492,41 @@ final class GameEngine: ObservableObject {
                 log("第 10 轮，彻底疯狂：全员解控，手牌上限放开")
             }
         case .meeting:
-            if roundNo % 4 == 0 {
-                log("会议室的桌子该擦了")
+            if roundNo % 2 == 0 {
+                var cleaned = 0
+                for q in players where q.alive {
+                    if q.dot > 0 { q.dot -= 1; cleaned += 1 }
+                    if q.virus > 0 { q.virus -= 1; cleaned += 1 }
+                }
+                log(cleaned > 0 ? "拿抹布擦了一遍桌子，清掉 \(cleaned) 层脏东西" : "抹布擦桌子，桌面本来就干净")
+            }
+            if roundNo % 6 == 0 {
+                for q in players where q.alive && !q.hand.isEmpty {
+                    let i = Int.random(in: 0..<q.hand.count)
+                    let c = q.hand.remove(at: i)
+                    discard.append(c)
+                    log("水盆结冰了，\(q.name)的【\(c.name)】粘在冰上拿不回来")
+                }
+            }
+        case .river:
+            if roundNo % 3 == 0, let t = players.filter({ $0.alive }).randomElement() {
+                draw(t, 1)
+                log("\(t.name)从河里捞到一条河鱼，摸一张")
+            }
+            if roundNo % 5 == 0 {
+                for q in players where q.alive && !q.hand.isEmpty {
+                    let i = Int.random(in: 0..<q.hand.count)
+                    let c = q.hand.remove(at: i)
+                    discard.append(c)
+                    log("河水涨了，\(q.name)的【\(c.name)】被冲走")
+                }
             }
         case .qin:
             qinTick(p)
+            if roundNo % 3 == 0, let qin = players.first(where: { $0.index == 2 && $0.alive }), qin.hp < qin.maxHp {
+                qin.hp = min(qin.maxHp, qin.hp + 2)
+                log("秦军粮草到了，回 2 点血，现在 \(qin.hp)")
+            }
         default:
             break
         }
