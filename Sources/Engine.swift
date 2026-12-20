@@ -120,11 +120,20 @@ final class GameEngine: ObservableObject {
     private var turnChain: Int = 0
 
     // 联机：本机不操控的第 index 位玩家由远端操作，主机跑引擎、把状态推过去
-    var remoteIndex: Int? = nil
+    /// 联机座位（可以多个客人）
+    var remoteSeats: Set<Int> = []
+    var remoteIndex: Int? {
+        get { remoteSeats.min() }
+        set {
+            if let v = newValue { remoteSeats.insert(v) } else { remoteSeats.removeAll() }
+        }
+    }
+    var remoteSinks: [Int: (String) -> Void] = [:]
+    var remotePromptSinks: [Int: (String) -> Void] = [:]
     var onStateText: ((String) -> Void)? = nil
     var onPromptText: ((String) -> Void)? = nil
     private var lastStateSent: Double = 0
-    private var pendingRemoteDefense: ((Card?, Skill?) -> Void)? = nil
+    private var pendingRemoteDefense: [Int: (Card?, Skill?) -> Void] = [:]
     var aiDelay: Double = 0.85
 
     private var rng: SeededRandom
@@ -209,14 +218,16 @@ final class GameEngine: ObservableObject {
     }
 
     func pushState(force: Bool) {
-        guard let ri = remoteIndex, let cb = onStateText else { return }
+        guard !remoteSeats.isEmpty else { return }
         let now = Date().timeIntervalSince1970
         if !force && now - lastStateSent < 0.12 { return }
         lastStateSent = now
-        let snap = snapshot(for: ri)
-        if let data = try? JSONEncoder().encode(snap),
-           let text = String(data: data, encoding: .utf8) {
-            cb(text)
+        for seat in remoteSeats {
+            let snap = snapshot(for: seat)
+            guard let data = try? JSONEncoder().encode(snap),
+                  let text = String(data: data, encoding: .utf8) else { continue }
+            if let cb = remoteSinks[seat] { cb(text) }
+            else if let cb = onStateText, seat == remoteIndex { cb(text) }
         }
     }
 
@@ -381,7 +392,7 @@ final class GameEngine: ObservableObject {
         turnChain = 0
         turnPlayerName = p.name
         self.bump()
-        if let ri = remoteIndex, p.index == ri {
+        if remoteSeats.contains(p.index) {
             myTurn = false
             busy = false
             self.pushState(force: true)
@@ -588,13 +599,14 @@ final class GameEngine: ObservableObject {
         play(playerIndex: 0, handIndex: handIndex, skillIndex: skillIndex, targetIndex: targetIndex)
     }
 
-    func remotePlay(handIndex: Int, skillIndex: Int, targetIndex: Int?) {
-        guard let ri = remoteIndex else { return }
+    func remotePlay(handIndex: Int, skillIndex: Int, targetIndex: Int?, seat: Int? = nil) {
+        guard let ri = seat ?? remoteIndex, remoteSeats.contains(ri) else { return }
         play(playerIndex: ri, handIndex: handIndex, skillIndex: skillIndex, targetIndex: targetIndex)
     }
 
-    func remotePass() {
-        guard let ri = remoteIndex, currentPlayer()?.index == ri, !gameOver else { return }
+    func remotePass(seat: Int? = nil) {
+        guard let ri = seat ?? remoteIndex, remoteSeats.contains(ri),
+              currentPlayer()?.index == ri, !gameOver else { return }
         self.log("\(players[ri].name)选择不出牌")
         busy = true
         self.schedule(after: 0.35) { self.nextTurn() }
@@ -795,7 +807,7 @@ final class GameEngine: ObservableObject {
     private func promptDefense(defender: Player, attacker: Player, card: Card, dmg: Int, ele: String, isControl: Bool, completion: @escaping (Card?, Skill?) -> Void) {
         if gameOver || !defender.alive { completion(nil, nil); return }
         let valid = self.validDefenseIndexes(defender: defender, ele: ele, isControl: isControl)
-        if let ri = remoteIndex, defender.index == ri {
+        if remoteSeats.contains(defender.index) {
             if valid.isEmpty {
                 self.log("\(defender.name)没有能挡的牌，硬吃这一下")
                 self.pushState(force: true)
@@ -804,12 +816,12 @@ final class GameEngine: ObservableObject {
             }
             let req = DefenseRequest(attackerName: attacker.name, cardName: card.name, dmg: dmg,
                                      ele: ele, isControl: isControl, validIndexes: valid)
-            self.pendingRemoteDefense = completion
+            self.pendingRemoteDefense[defender.index] = completion
             self.pushState(force: true)
-            if let cb = self.onPromptText,
-               let data = try? JSONEncoder().encode(req),
+            if let data = try? JSONEncoder().encode(req),
                let text = String(data: data, encoding: .utf8) {
-                cb(text)
+                if let cb = self.remotePromptSinks[defender.index] { cb(text) }
+                else if defender.index == remoteIndex, let cb = self.onPromptText { cb(text) }
             }
             return
         }
@@ -839,9 +851,10 @@ final class GameEngine: ObservableObject {
 
     private var pendingDefenseHandler: ((Card?, Skill?) -> Void)? = nil
 
-    func remoteDefend(handIndex: Int?) {
-        guard let handler = pendingRemoteDefense, let ri = remoteIndex else { return }
-        pendingRemoteDefense = nil
+    func remoteDefend(handIndex: Int?, seat: Int? = nil) {
+        let ri = seat ?? remoteIndex ?? -1
+        guard let handler = pendingRemoteDefense[ri] else { return }
+        pendingRemoteDefense.removeValue(forKey: ri)
         if let idx = handIndex, idx >= 0, idx < players[ri].hand.count {
             let c = players[ri].hand.remove(at: idx)
             let s = c.skillList.filter { $0.kind == "def" }.first

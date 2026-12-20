@@ -43,15 +43,19 @@ final class NetHost: ObservableObject {
 
     @Published var status: String = "未开房"
     @Published var connected: Bool = false
+    @Published var guests: Int = 0
 
     private var listener: NWListener?
-    private var conn: NWConnection?
-    private var buffer = Data()
+    private var conns: [Int: NWConnection] = [:]
+    private var buffers: [Int: Data] = [:]
     weak var engine: GameEngine?
 
     func start(engine: GameEngine, roomName: String) {
         stop()
         self.engine = engine
+        engine.remoteSeats.removeAll()
+        engine.remoteSinks.removeAll()
+        engine.remotePromptSinks.removeAll()
         do {
             let params = NWParameters.tcp
             params.allowLocalEndpointReuse = true
@@ -71,66 +75,86 @@ final class NetHost: ObservableObject {
             }
             l.start(queue: .main)
             listener = l
-            engine.remoteIndex = 1
-            engine.onStateText = { [weak self] text in self?.sendLine(text) }
-            engine.onPromptText = { [weak self] text in self?.sendLine(text) }
             status = "开房中…"
         } catch {
             status = "开房失败：\(error.localizedDescription)"
         }
     }
 
+    /// 每个客人占一个座位（1 起步），最多到人数上限
     private func accept(_ c: NWConnection) {
-        if conn != nil { c.cancel(); return }
-        conn = c
-        buffer.removeAll()
+        guard let engine = engine else { c.cancel(); return }
+        var seat = 1
+        while conns[seat] != nil { seat += 1 }
+        guard seat < engine.players.count, conns.count < 5 else {
+            c.cancel()
+            status = "房间满了，拒绝了一个连接"
+            return
+        }
+        conns[seat] = c
+        buffers[seat] = Data()
+        engine.remoteSeats.insert(seat)
+        engine.remoteSinks[seat] = { [weak self] text in self?.sendLine(text, seat: seat) }
+        engine.remotePromptSinks[seat] = { [weak self] text in self?.sendLine(text, seat: seat) }
         c.stateUpdateHandler = { [weak self] st in
             DispatchQueue.main.async {
                 switch st {
                 case .ready:
                     self?.connected = true
-                    self?.status = "对方已连接"
-                    self?.engine?.log("对手连进来了，开局")
+                    self?.guests = self?.conns.count ?? 1
+                    self?.status = "已连 \(self?.conns.count ?? 1) 人"
+                    self?.engine?.log("第 \(seat) 号座位连进来了")
                     self?.engine?.pushState(force: true)
                 case .failed, .cancelled:
-                    self?.connected = false
-                    self?.status = "对方断开了"
-                    self?.conn = nil
+                    self?.dropSeat(seat)
                 default: break
                 }
             }
         }
         c.start(queue: .main)
-        receive(on: c)
+        receive(on: c, seat: seat)
     }
 
-    private func receive(on c: NWConnection) {
+    private func dropSeat(_ seat: Int) {
+        conns.removeValue(forKey: seat)
+        buffers.removeValue(forKey: seat)
+        engine?.remoteSeats.remove(seat)
+        engine?.remoteSinks.removeValue(forKey: seat)
+        engine?.remotePromptSinks.removeValue(forKey: seat)
+        guests = conns.count
+        connected = !conns.isEmpty
+        status = conns.isEmpty ? "对方断开了，房间还开着" : "已连 \(conns.count) 人"
+        engine?.log("\(seat) 号座位断开了，位子上换电脑接手")
+    }
+
+    private func receive(on c: NWConnection, seat: Int) {
         c.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isDone, _ in
             guard let self = self else { return }
             if let d = data, !d.isEmpty {
-                self.buffer.append(d)
-                self.drainBuffer()
+                self.buffers[seat, default: Data()].append(d)
+                self.drain(seat)
             }
             if isDone {
-                self.connected = false
-                self.status = "有玩家断开了，房间还开着"
+                self.dropSeat(seat)
                 return
             }
-            self.receive(on: c)
+            self.receive(on: c, seat: seat)
         }
     }
 
-    private func drainBuffer() {
-        while let idx = buffer.firstIndex(of: 0x0A) {
-            let lineData = buffer[..<idx]
-            buffer.removeSubrange(...idx)
+    private func drain(_ seat: Int) {
+        guard var buf = buffers[seat] else { return }
+        while let idx = buf.firstIndex(of: 0x0A) {
+            let lineData = buf[..<idx]
+            buf.removeSubrange(...idx)
             if let text = String(data: Data(lineData), encoding: .utf8) {
-                handle(text)
+                handle(text, seat: seat)
             }
         }
+        buffers[seat] = buf
     }
 
-    private func handle(_ text: String) {
+    private func handle(_ text: String, seat: Int) {
         guard let d = text.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let t = obj["t"] as? String else { return }
@@ -140,34 +164,38 @@ final class NetHost: ObservableObject {
             let i = obj["i"] as? Int ?? -1
             let s = obj["s"] as? Int ?? -1
             let to = obj["to"] as? Int
-            engine.remotePlay(handIndex: i, skillIndex: s, targetIndex: to)
+            engine.remotePlay(handIndex: i, skillIndex: s, targetIndex: to, seat: seat)
         case "pass":
-            engine.remotePass()
+            engine.remotePass(seat: seat)
         case "def":
             let i = obj["i"] as? Int ?? -1
-            engine.remoteDefend(handIndex: i < 0 ? nil : i)
+            engine.remoteDefend(handIndex: i < 0 ? nil : i, seat: seat)
         case "bye":
-            engine.log("对方离开了房间")
+            engine.log("\(seat) 号座位离开了房间")
         default:
             break
         }
     }
 
-    func sendLine(_ text: String) {
-        guard let c = conn, connected else { return }
+    func sendLine(_ text: String, seat: Int) {
+        guard let c = conns[seat] else { return }
         var payload = text
         if !payload.hasSuffix("\n") { payload += "\n" }
         c.send(content: payload.data(using: .utf8), completion: .contentProcessed { _ in })
     }
 
     func stop() {
-        conn?.cancel()
-        conn = nil
+        for c in conns.values { c.cancel() }
+        conns.removeAll()
+        buffers.removeAll()
         listener?.cancel()
         listener = nil
         connected = false
+        guests = 0
         status = "未开房"
-        engine?.remoteIndex = nil
+        engine?.remoteSeats.removeAll()
+        engine?.remoteSinks.removeAll()
+        engine?.remotePromptSinks.removeAll()
         engine?.onStateText = nil
         engine?.onPromptText = nil
     }

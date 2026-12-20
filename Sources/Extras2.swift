@@ -181,6 +181,36 @@ struct AccountBackupView: View {
                 }
             }
 
+            HStack(spacing: 10) {
+                Button {
+                    let r = Backup.pushCloud()
+                    ok = r
+                    msg = r ? "已上传到 iCloud，换台 iPhone 用同一 Apple ID 能拉回来" : "iCloud 写入失败（这个签名没有 iCloud 权限）"
+                } label: {
+                    Text("上传到 iCloud")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(Ink.bg)
+                        .frame(width: 150, height: 34)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Ink.green))
+                }
+                Button {
+                    if let s = Backup.pullCloud() {
+                        let r = Backup.restore(s)
+                        ok = r
+                        msg = r ? "已从 iCloud 恢复" : "iCloud 里的数据校验不过"
+                    } else {
+                        ok = false
+                        msg = "iCloud 里还没有备份"
+                    }
+                } label: {
+                    Text("从 iCloud 恢复")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(Ink.paper)
+                        .frame(width: 150, height: 34)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.12)))
+                }
+            }
+
             TextEditor(text: $text)
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundStyle(Ink.paper)
@@ -252,6 +282,23 @@ enum Backup {
         LabStore.shared.load()
         FriendsStore.shared.load()
         return true
+    }
+
+    // MARK: iCloud 云同步（NSUbiquitousKeyValueStore，同一 Apple ID 跨设备）
+    static func pushCloud() -> Bool {
+        let s = export()
+        guard !s.isEmpty else { return false }
+        let store = NSUbiquitousKeyValueStore.default
+        store.set(s, forKey: "wz_cloud_backup")
+        store.set(Date().timeIntervalSince1970, forKey: "wz_cloud_time")
+        return store.synchronize()
+    }
+
+    static func pullCloud() -> String? {
+        let store = NSUbiquitousKeyValueStore.default
+        store.synchronize()
+        guard let s = store.string(forKey: "wz_cloud_backup"), s.hasPrefix("WZBK1:") else { return nil }
+        return s
     }
 
     private static func checksum(_ s: String) -> String {
