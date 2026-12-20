@@ -102,6 +102,7 @@ struct MenuView: View {
     private var menuItems: [MenuItem] {
         [
             MenuItem(title: "开始对局", icon: "gamecontroller.fill", dest: AnyView(ModeListView())),
+            MenuItem(title: "训练场", icon: "figure.walk", dest: AnyView(TrainingView())),
             MenuItem(title: "继续上局", icon: "arrow.clockwise.circle.fill", dest: AnyView(ResumeEntryView())),
             MenuItem(title: "联机对战", icon: "wifi", dest: AnyView(NetMenuView())),
             MenuItem(title: "市场仓库", icon: "cart.fill", dest: AnyView(MarketView())),
@@ -144,6 +145,16 @@ struct MenuView: View {
             }
         }
         .ignoresSafeArea()
+    }
+}
+
+// MARK: - 训练场（自由试牌，不判胜负）
+
+struct TrainingView: View {
+    @State private var engine = GameEngine(mode: .classic, playerCount: 2, training: true)
+
+    var body: some View {
+        BattleView(engine: engine)
     }
 }
 

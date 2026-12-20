@@ -105,6 +105,7 @@ final class GameEngine: ObservableObject {
     @Published var roundNo: Int = 1
     @Published var turnPlayerName: String = ""
     @Published var rankList: [String] = []
+    @Published var hitFlash: Int = 0
 
     let mode: ModeKind
     private(set) var players: [Player] = []
@@ -130,7 +131,10 @@ final class GameEngine: ObservableObject {
         applySave(save)
     }
 
-    init(mode: ModeKind, playerCount: Int, autoStart: Bool = true) {
+    let training: Bool
+
+    init(mode: ModeKind, playerCount: Int, autoStart: Bool = true, training: Bool = false) {
+        self.training = training
         self.mode = mode
         self.rng = SeededRandom(seed: UInt64(Date().timeIntervalSince1970 * 1000))
         let count = mode == .qin ? 5 : max(2, playerCount)
@@ -179,6 +183,11 @@ final class GameEngine: ObservableObject {
             players[3].name = "秦始皇"
             players[4].name = "匈奴"
         }
+        if training, players.count > 1 {
+            players[1].maxHp = 99
+            players[1].hp = 99
+        }
+        SoundPlayer.shared.startBGM(for: mode.rawValue)
         self.log("【\(mode.title)】牌堆 \(deck.count) 张，\(players.count) 人对局")
         for p in players {
             p.hp = p.maxHp
@@ -468,6 +477,7 @@ final class GameEngine: ObservableObject {
         case .chaos:
             if roundNo == 10 {
                 for q in players { q.controlled = false; q.ctrlTurns = 0 }
+                SoundPlayer.shared.play("crazy_sfx")
                 log("第 10 轮，彻底疯狂：全员解控，手牌上限放开")
             }
         case .meeting:
@@ -563,6 +573,13 @@ final class GameEngine: ObservableObject {
         busy = true
         battleCard = card
         battleDefenseCard = nil
+        switch card.id {
+        case "chanchehong": SoundPlayer.shared.play("chanche_red_sfx")
+        case "dianwaimai": SoundPlayer.shared.play("dianwaimai_ok")
+        case "heitao": SoundPlayer.shared.play("spade_sfx")
+        case "haitun": SoundPlayer.shared.play("dolphin_sfx")
+        default: break
+        }
         self.log("\(p.name)打出【\(card.name)】：\(skill.text ?? "")")
         self.bump()
 
@@ -933,6 +950,7 @@ final class GameEngine: ObservableObject {
         if dmg <= 0 { return 0 }
 
         target.hp = max(0, target.hp - dmg)
+        hitFlash = dmg
         SoundPlayer.shared.play(dmg >= 3 ? "hit2" : "hit1")
         if UserDefaults.standard.object(forKey: "vibrate_on") as? Bool ?? true {
             UIImpactFeedbackGenerator(style: dmg >= 3 ? .heavy : .light).impactOccurred()
@@ -1050,6 +1068,7 @@ final class GameEngine: ObservableObject {
         }
         p.dead = true
         p.hp = 0
+        SoundPlayer.shared.play("kill\(Int.random(in: 1...5))")
         let cards = p.hand
         p.hand.removeAll()
         discard.append(contentsOf: cards)
@@ -1061,7 +1080,7 @@ final class GameEngine: ObservableObject {
     }
 
     func checkWin() {
-        if gameOver { return }
+        if gameOver || training { return }
         if mode == .qin {
             let qinAlive = players.filter { $0.team == "qin" && $0.alive }
             let minAlive = players.filter { $0.team == "min" && $0.alive }
@@ -1316,8 +1335,10 @@ final class GameEngine: ObservableObject {
                 } else {
                     resolveFunc(p, card: c, skill: s) { }
                 }
+                SoundPlayer.shared.play("drive_play")
                 lines.append("复制生效")
             } else {
+                SoundPlayer.shared.play("drive_fail")
                 lines.append("没找到能复制的牌")
             }
         }
@@ -1411,6 +1432,13 @@ final class GameEngine: ObservableObject {
         p.lastPlayed = card
         battleCard = card
         battleDefenseCard = nil
+        switch card.id {
+        case "chanchehong": SoundPlayer.shared.play("chanche_red_sfx")
+        case "dianwaimai": SoundPlayer.shared.play("dianwaimai_ok")
+        case "heitao": SoundPlayer.shared.play("spade_sfx")
+        case "haitun": SoundPlayer.shared.play("dolphin_sfx")
+        default: break
+        }
         self.log("\(p.name)打出【\(card.name)】：\(skill.text ?? "")")
         self.bump()
 

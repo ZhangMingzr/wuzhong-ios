@@ -11,6 +11,11 @@ struct BattleView: View {
     @State private var targetPickCard: Card? = nil
     @State private var targetSkillIndex: Int = -1
     @State private var showQuitConfirm = false
+    @AppStorage("strong_fx") private var strongFx: Bool = false
+    @AppStorage("card_anim") private var cardAnim: Bool = false
+    @State private var shakeX: CGFloat = 0
+    @State private var flash: Double = 0
+    @State private var cardSlide: CGFloat = 0
 
     var body: some View {
         ZStack {
@@ -29,8 +34,28 @@ struct BattleView: View {
             .padding(.horizontal, 8)
             .padding(.top, 6)
             .padding(.bottom, 4)
+            .offset(x: shakeX)
+
+            Color(red: 0.85, green: 0.2, blue: 0.15).opacity(flash).ignoresSafeArea().allowsHitTesting(false)
 
             if engine.gameOver { gameOverLayer }
+        }
+        .onChange(of: engine.hitFlash) { dmg in
+            guard strongFx else { return }
+            flash = min(0.38, 0.12 + Double(dmg) * 0.05)
+            withAnimation(.linear(duration: 0.05)) { shakeX = dmg >= 3 ? 10 : 6 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                withAnimation(.linear(duration: 0.05)) { shakeX = dmg >= 3 ? -8 : -5 }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                withAnimation(.linear(duration: 0.06)) { shakeX = 0 }
+                withAnimation(.easeOut(duration: 0.28)) { flash = 0 }
+            }
+        }
+        .onChange(of: engine.battleCard?.id) { _ in
+            guard cardAnim else { return }
+            cardSlide = 70
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.72)) { cardSlide = 0 }
         }
         .navigationBarHidden(true)
         .sheet(item: $skillPickCard) { card in
@@ -170,6 +195,7 @@ struct BattleView: View {
                 if let c = engine.battleCard {
                     HStack(spacing: 10) {
                         CardFace(card: c, width: 74)
+                            .offset(y: cardSlide)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(c.name)
                                 .font(.system(size: 14, weight: .bold))

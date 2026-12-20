@@ -114,15 +114,32 @@ final class SoundPlayer {
         }
     }
 
-    func startBGM() {
+    private var currentTrack = ""
+
+    func startBGM(track: String = "bgm") {
         guard UserDefaults.standard.object(forKey: "bgm_on") as? Bool ?? true else { return }
-        if let b = bgm, b.isPlaying { return }
-        if bgm == nil, let url = Bundle.main.url(forResource: "bgm", withExtension: "mp3") {
+        if currentTrack == track, let b = bgm, b.isPlaying { return }
+        bgm?.stop()
+        bgm = nil
+        if let url = Bundle.main.url(forResource: track, withExtension: "mp3") {
             bgm = try? AVAudioPlayer(contentsOf: url)
             bgm?.numberOfLoops = -1
             bgm?.volume = 0.35
         }
+        currentTrack = track
         bgm?.play()
+    }
+
+    /// 模式对应背景音乐（照安卓：狂轰乱炸/河流战争/操场各有自己的曲子）
+    func startBGM(for mode: Int) {
+        let track: String
+        switch mode {
+        case 4: track = "chaos_bgm"
+        case 6: track = "river_bgm"
+        case 2: track = "yundongyuanjinxingqu"
+        default: track = "bgm"
+        }
+        startBGM(track: track)
     }
 
     func stopBGM() { bgm?.stop() }
@@ -260,7 +277,7 @@ struct SettingsScreen: View {
     @AppStorage("bgm_on") private var bgmOn: Bool = true
     @AppStorage("vibrate_on") private var vibrateOn: Bool = true
     @AppStorage("strong_fx") private var strongFx: Bool = false
-    @AppStorage("card_anim") private var cardAnim: Bool = true
+    @AppStorage("card_anim") private var cardAnim: Bool = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
@@ -283,7 +300,7 @@ struct SettingsScreen: View {
                 Text("画面").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper)
                 Toggle("更强打击效果", isOn: $strongFx).foregroundColor(Ink.paper)
                 Toggle("出牌动画", isOn: $cardAnim).foregroundColor(Ink.paper)
-                Text("打击效果和出牌动画会用在战场贴图抖屏、飞牌上，随对局界面一起生效。")
+                Text("更强打击效果：挨打时战场抖屏加闪红；出牌动画：牌从手牌滑进战场。两个默认关，开了才有。")
                     .font(.system(size: 11))
                     .foregroundColor(Ink.dim)
                     .fixedSize(horizontal: false, vertical: true)
@@ -292,7 +309,7 @@ struct SettingsScreen: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("关于").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper)
-                Text("版本 0.3.0").font(.system(size: 13)).foregroundColor(Ink.paper.opacity(0.8))
+                Text("版本 1.0").font(.system(size: 13)).foregroundColor(Ink.paper.opacity(0.8))
                 Text("牌库 \(CardDB.count) 张").font(.system(size: 13)).foregroundColor(Ink.paper.opacity(0.8))
                 Text("包名 com.wuzhong.zhuangbeipai").font(.system(size: 11)).foregroundColor(Ink.dim)
                 Spacer()
