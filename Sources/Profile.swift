@@ -545,7 +545,7 @@ struct RankUpOverlay: View {
             let hint = Text("点击任意处继续")
                 .font(.system(size: 13))
                 .foregroundColor(.white.opacity(hintA))
-            g.draw(g.resolve(hint), at: CGPoint(x: cx, y: h - 42), anchor: .center)
+            g.draw(g.resolve(hint), at: CGPoint(x: cx, y: h - 22), anchor: .center)
         }
     }
 
