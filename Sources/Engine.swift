@@ -1509,6 +1509,15 @@ final class GameEngine: ObservableObject {
                         score = 3
                     }
                 }
+                let lv = UserDefaults.standard.object(forKey: "wz_ai_level") as? Int ?? 1
+                if lv == 0 {
+                    // 简单档：乱出，不太看伤害
+                    score = Double.random(in: 0...11)
+                } else if lv == 2 {
+                    // 困难档：优先高伤害/击杀，其次控制与装备
+                    if s.kind == "attack" { score += 3 }
+                    if s.kind == "control" { score += 1.5 }
+                }
                 if score > bestScore {
                     bestScore = score
                     bestIdx = i

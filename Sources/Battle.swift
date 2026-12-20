@@ -436,6 +436,11 @@ struct BattleView: View {
 
     // MARK: 手牌
 
+    private var cardScale: CGFloat {
+        let v = UserDefaults.standard.object(forKey: "wz_card_scale") as? Double ?? 1.0
+        return CGFloat(min(1.25, max(0.75, v)))
+    }
+
     private var handRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 5) {
@@ -443,7 +448,7 @@ struct BattleView: View {
                     Button {
                         tapCard(index: idx, card: card)
                     } label: {
-                        CardFace(card: card, width: 66)
+                        CardFace(card: card, width: 66 * cardScale)
                             .opacity(engine.myTurn ? 1 : 0.55)
                     }
                     .buttonStyle(PlainButtonStyle())
@@ -452,7 +457,7 @@ struct BattleView: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 4)
         }
-        .frame(height: 128)
+        .frame(height: 128 * cardScale)
     }
 
     // MARK: 底部按钮（照安卓：右下角一排小键 不出 / 仓库 / 暂停）

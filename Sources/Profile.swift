@@ -238,6 +238,28 @@ struct ProfileView: View {
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Ink.bg2))
 
+                HStack(spacing: 8) {
+                    Text("头像").font(.system(size: 12)).foregroundColor(Ink.paper)
+                    ForEach(0..<avatarColors.count, id: \.self) { i in
+                        Button {
+                            AvatarStore.shared.clear(for: acc.id)
+                            account.setAvatar(i)
+                            tip = "已换成配色头像"
+                        } label: {
+                            Circle().fill(avatarColors[i])
+                                .frame(width: 24, height: 24)
+                                .overlay(Circle().stroke(Color.white.opacity(acc.avatar == i ? 0.9 : 0.15),
+                                                         lineWidth: acc.avatar == i ? 2 : 1))
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                    Button("相册") { showPicker = true }
+                        .font(.system(size: 11, weight: .bold)).foregroundColor(Ink.bg)
+                        .padding(.horizontal, 10).frame(height: 24)
+                        .background(Capsule().fill(Ink.gold))
+                    Spacer()
+                }
+
                 HStack(spacing: 10) {
                     TextField("", text: $nameText)
                         .placeholder(when: nameText.isEmpty) { Text("昵称").foregroundColor(Ink.dim) }

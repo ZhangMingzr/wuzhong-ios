@@ -282,6 +282,8 @@ struct SettingsScreen: View {
     @AppStorage("portrait_mode") private var portraitMode: Bool = false
     @AppStorage("kb_mode") private var kbMode: Bool = false
     @AppStorage("wz_copy_fix") private var copyFix: Bool = true
+    @AppStorage("wz_ai_level") private var aiLevel: Int = 1
+    @AppStorage("wz_card_scale") private var cardScale: Double = 1.0
 
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
@@ -314,6 +316,34 @@ struct SettingsScreen: View {
                     .foregroundColor(Ink.paper)
                     .onChange(of: portraitMode) { v in Orient.lock(portrait: v) }
                 Toggle("外接键盘模式", isOn: $kbMode).foregroundColor(Ink.paper)
+                HStack(spacing: 8) {
+                    Text("AI 难度").font(.system(size: 12)).foregroundColor(Ink.paper)
+                    ForEach(Array(["简单", "普通", "困难"].enumerated()), id: \.offset) { i, t in
+                        Button { aiLevel = i } label: {
+                            Text(t)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(aiLevel == i ? Ink.bg : Ink.paper)
+                                .padding(.horizontal, 10).frame(height: 26)
+                                .background(Capsule().fill(aiLevel == i ? Ink.gold : Color.white.opacity(0.08)))
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                    Spacer()
+                }
+                HStack(spacing: 8) {
+                    Text("手牌大小").font(.system(size: 12)).foregroundColor(Ink.paper)
+                    ForEach(Array([("小", 0.85), ("中", 1.0), ("大", 1.18)].enumerated()), id: \.offset) { i, o in
+                        Button { cardScale = o.1 } label: {
+                            Text(o.0)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(abs(cardScale - o.1) < 0.02 ? Ink.bg : Ink.paper)
+                                .padding(.horizontal, 10).frame(height: 26)
+                                .background(Capsule().fill(abs(cardScale - o.1) < 0.02 ? Ink.gold : Color.white.opacity(0.08)))
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                    Spacer()
+                }
                 Toggle("硬盘无限复制修复", isOn: $copyFix).foregroundColor(Ink.paper)
                 Text("关掉「硬盘无限复制修复」后，硬盘每次出手都按满次数算（老版本的无限复制特性）。")
                     .font(.system(size: 10))
