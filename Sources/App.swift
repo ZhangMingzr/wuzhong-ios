@@ -36,7 +36,7 @@ struct MenuView: View {
                         .font(.system(size: 34, weight: .heavy))
                         .foregroundColor(Ink.paper)
                         .shadow(color: .black.opacity(0.7), radius: 6, y: 3)
-                    Text("iPhone 原生版 v0.3.0")
+                    Text("iPhone 原生版 v0.4.0")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(Ink.gold)
                         .tracking(2)
@@ -72,9 +72,9 @@ struct MenuView: View {
                 let items = menuItems
                 VStack(spacing: 12) {
                     ForEach(0..<2, id: \.self) { row in
-                        HStack(spacing: 12) {
-                            ForEach(0..<3, id: \.self) { col in
-                                let i = row * 3 + col
+                        HStack(spacing: 10) {
+                            ForEach(0..<4, id: \.self) { col in
+                                let i = row * 4 + col
                                 if i < items.count {
                                     NavigationLink(destination: items[i].dest) {
                                         menuCell(items[i].title, items[i].icon)
@@ -102,7 +102,9 @@ struct MenuView: View {
     private var menuItems: [MenuItem] {
         [
             MenuItem(title: "开始对局", icon: "gamecontroller.fill", dest: AnyView(ModeListView())),
+            MenuItem(title: "继续上局", icon: "arrow.clockwise.circle.fill", dest: AnyView(ResumeEntryView())),
             MenuItem(title: "联机对战", icon: "wifi", dest: AnyView(NetMenuView())),
+            MenuItem(title: "市场仓库", icon: "cart.fill", dest: AnyView(MarketView())),
             MenuItem(title: "卡牌图鉴", icon: "square.grid.2x2.fill", dest: AnyView(GalleryView())),
             MenuItem(title: "账号", icon: "person.crop.circle.fill", dest: AnyView(AccountView())),
             MenuItem(title: "设置", icon: "gearshape.fill", dest: AnyView(SettingsScreen())),
@@ -139,6 +141,42 @@ struct MenuView: View {
             }
         }
         .ignoresSafeArea()
+    }
+}
+
+// MARK: - 继续上局
+
+struct ResumeEntryView: View {
+    @State private var engine: GameEngine? = nil
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let e = engine {
+                BattleView(engine: e)
+            } else {
+                VStack(spacing: 14) {
+                    Text(failed ? "没有可接的残局" : "正在恢复上一局…")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(Ink.paper)
+                    if failed {
+                        Text("打完一局中途退出，或者点了退出，才会留残局存档。")
+                            .font(.system(size: 12)).foregroundColor(Ink.dim)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Ink.bg.ignoresSafeArea())
+            }
+        }
+        .onAppear {
+            if engine == nil {
+                if let s = GameEngine.savedGame {
+                    engine = GameEngine(save: s)
+                } else {
+                    failed = true
+                }
+            }
+        }
     }
 }
 

@@ -120,7 +120,12 @@ final class GameEngine: ObservableObject {
     private var rng: SeededRandom
     private var pendingDefenseResume: (() -> Void)? = nil
 
-    init(mode: ModeKind, playerCount: Int) {
+    convenience init(save: GameSave) {
+        self.init(mode: ModeKind(rawValue: save.mode) ?? .classic, playerCount: max(2, save.players.count), autoStart: false)
+        applySave(save)
+    }
+
+    init(mode: ModeKind, playerCount: Int, autoStart: Bool = true) {
         self.mode = mode
         self.rng = SeededRandom(seed: UInt64(Date().timeIntervalSince1970 * 1000))
         let count = max(2, playerCount)
@@ -333,6 +338,7 @@ final class GameEngine: ObservableObject {
             }
         }
 
+        modeRoundStart(p)
         turnChain = 0
         turnPlayerName = p.name
         self.bump()
@@ -353,6 +359,7 @@ final class GameEngine: ObservableObject {
 
     func nextTurn() {
         if gameOver { return }
+        autoSave()
         if players.filter({ $0.alive }).isEmpty {
             gameOver = true
             self.bump()
@@ -380,6 +387,57 @@ final class GameEngine: ObservableObject {
 
     private func schedule(after: Double, _ block: @escaping () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + after, execute: block)
+    }
+
+    // MARK: 各模式回合事件（照安卓 coldTurnStart / stadiumWind / stadiumBall / volleyHit / volleyFetch）
+
+    private func modeRoundStart(_ p: Player) {
+        switch mode {
+        case .cold:
+            if roundNo >= 10 && roundNo % 3 == 0 {
+                for q in players where q.alive { _ = applyDamage(target: q, source: p, rawDmg: 1, ele: "true", isAOE: true) }
+                log("冻了这么久，全场都被冻掉 1 点血")
+            }
+            if Int.random(in: 0..<100) < 18 {
+                p.controlled = true
+                p.ctrlTurns = max(1, p.ctrlTurns)
+                log("\(p.name)手冻僵了，这回合出不了牌")
+            }
+        case .field:
+            for q in players where q.alive && !q.hand.isEmpty {
+                let i = Int.random(in: 0..<q.hand.count)
+                let c = q.hand.remove(at: i)
+                discard.append(c)
+                log("操场刮大风，\(q.name)的【\(c.name)】被吹飞")
+            }
+            if roundNo % 5 == 0 {
+                for q in players where q.alive { _ = applyDamage(target: q, source: p, rawDmg: 1, ele: "true", isAOE: true) }
+                log("一个足球砸下来，全场 1 点真伤")
+            }
+        case .volley:
+            if roundNo % 3 == 0 {
+                for q in players where q.alive { _ = applyDamage(target: q, source: p, rawDmg: 1, ele: "true", isAOE: true) }
+                log("排球飞过来，全场 1 点真伤")
+            }
+            if roundNo % 6 == 0 {
+                if let t = players.filter({ $0.alive }).randomElement() {
+                    t.controlled = true
+                    t.ctrlTurns = 1
+                    log("\(t.name)去捡球，被控一回合")
+                }
+            }
+        case .chaos:
+            if roundNo == 10 {
+                for q in players { q.controlled = false; q.ctrlTurns = 0 }
+                log("第 10 轮，彻底疯狂：全员解控，手牌上限放开")
+            }
+        case .meeting:
+            if roundNo % 4 == 0 {
+                log("会议室的桌子该擦了")
+            }
+        default:
+            break
+        }
     }
 
     // MARK: 出牌（人类）
@@ -1120,6 +1178,29 @@ final class GameEngine: ObservableObject {
             lines.append("种下一张伪装牌")
         }
 
+        if skill.i(skill.copySkill) > 0 {
+            let others = players.filter { $0.alive && $0.index != p.index && !$0.hand.isEmpty }
+            if let t = others.randomElement(), let c = t.hand.randomElement(),
+               let s = c.skillList.filter({ $0.kind != "def" }).randomElement() {
+                log("\(p.name)复制了\(t.name)的【\(c.name)】：\(s.text ?? "")")
+                if s.kind == "attack" {
+                    if let target = players.filter({ $0.alive && $0.index != p.index }).randomElement() {
+                        let d = baseDamage(attacker: p, defender: target, skill: s)
+                        _ = applyDamage(target: target, source: p, rawDmg: d, ele: s.ele ?? "phys", isAOE: false)
+                    }
+                } else if s.kind == "control" {
+                    if let target = players.filter({ $0.alive && $0.index != p.index }).randomElement() {
+                        applyControl(attacker: p, target: target, turns: max(1, s.ctrlTurns ?? 1))
+                    }
+                } else {
+                    resolveFunc(p, card: c, skill: s) { }
+                }
+                lines.append("复制生效")
+            } else {
+                lines.append("没找到能复制的牌")
+            }
+        }
+
         if lines.isEmpty {
             lines.append(skill.text ?? "没有额外效果")
         }
@@ -1131,6 +1212,21 @@ final class GameEngine: ObservableObject {
     private let skill_skip = 0
 
     // MARK: AI
+
+    func resumeAITurn(_ p: Player) { aiTurn(p) }
+
+    // 读残局后把当前这回合接上
+    func resumeTurn() {
+        guard !gameOver, let p = currentPlayer() else { return }
+        bump()
+        if p.controlled { schedule(after: 0.6) { self.nextTurn() }; return }
+        if p.isAI {
+            schedule(after: 0.9) { self.aiTurn(p) }
+        } else {
+            myTurn = true
+            busy = false
+        }
+    }
 
     private func aiTurn(_ p: Player) {
         guard !gameOver, p.alive, currentPlayer() === p else { return }
