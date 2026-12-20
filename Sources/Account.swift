@@ -322,9 +322,10 @@ struct SettingsScreen: View {
                     }
                 Toggle("更强打击效果", isOn: $strongFx).foregroundColor(Ink.paper).disabled(!fxMaster)
                 Toggle("出牌动画", isOn: $cardAnim).foregroundColor(Ink.paper).disabled(!fxMaster)
-                Toggle("竖屏模式", isOn: $portraitMode)
-                    .foregroundColor(Ink.paper)
-                    .onChange(of: portraitMode) { v in Orient.lock(portrait: v) }
+                HStack(spacing: 8) {
+                    Text("屏幕方向").font(.system(size: 12)).foregroundColor(Ink.paper)
+                    Text("固定横屏").font(.system(size: 11, weight: .bold)).foregroundColor(Ink.dim)
+                }
                 Toggle("外接键盘模式", isOn: $kbMode).foregroundColor(Ink.paper)
                 HStack(spacing: 8) {
                     Text("AI 难度").font(.system(size: 12)).foregroundColor(Ink.paper)

@@ -44,6 +44,7 @@ printf 'APPL????' > "$APP_DIR/PkgInfo"
 
 # 牌面贴图放 bundle 根目录，UIImage(named:) 才能直接按 id 取到
 cp Resources/Images/*.jpg "$APP_DIR/"
+cp Resources/Images/*.png "$APP_DIR/" 2>/dev/null || true
 if [ -d Resources/Audio ]; then cp Resources/Audio/*.mp3 "$APP_DIR/"; fi
 cp Resources/*.webp "$APP_DIR/" 2>/dev/null || true
 

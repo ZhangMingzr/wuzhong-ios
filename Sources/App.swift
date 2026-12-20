@@ -30,7 +30,7 @@ struct RootView: View {
                 .navigationViewStyle(StackNavigationViewStyle())
                 .accentColor(Ink.gold)
                 .onAppear {
-                    Orient.lock(portrait: UserDefaults.standard.object(forKey: "portrait_mode") as? Bool ?? false)
+                    Orient.lock(portrait: false)   // 按用户要求：整包固定横屏，不跟随设备旋转
                 }
             }
         }
@@ -48,6 +48,7 @@ struct MenuView: View {
     @State private var showUpdate = false
     @State private var customPack: LabPack? = nil
     @ObservedObject var lab = LabStore.shared
+    @State private var fanIds: [String] = []
 
     private let modes: [ModeKind] = [.classic, .cold, .field, .volley, .chaos, .qin, .river, .sanguo, .meeting]
     private var mode: ModeKind { ModeKind(rawValue: modeRaw) ?? .classic }
@@ -55,12 +56,14 @@ struct MenuView: View {
     var body: some View {
         ZStack {
             background
+            fanLayer
             GeometryReader { geo in
                 ZStack(alignment: .topLeading) {
                     // 左上：logo + 标题 + 活动 + 实验室
                     HStack(spacing: 9) {
-                        if let ui = Art.ui("wz_badge") {
+                        if let ui = Art.ui("ic_launcher") {
                             Image(uiImage: ui).resizable().scaledToFit().frame(width: 28, height: 28)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
                         Text("五中装备牌")
                             .font(.system(size: 21, weight: .heavy))
@@ -258,7 +261,12 @@ struct MenuView: View {
             }
             _ = ActivityStore.shared
         }
-        .onAppear { _ = LabStore.shared; SoundPlayer.shared.startBGM() }
+        .onAppear {
+            _ = LabStore.shared
+            SoundPlayer.shared.startBGM()
+            refillFan()
+        }
+        .onChange(of: modeRaw) { _ in refillFan() }
     }
 
     private func menuRow(_ icon: String, _ title: String, _ sub: String?) -> some View {
@@ -341,21 +349,92 @@ struct MenuView: View {
         .background(Ink.bg.ignoresSafeArea())
     }
 
+    // 主菜单底图：跟安卓 MODE_BGS 一样按模式换图，切模式 300ms 淡入
+    private func bgAsset(_ m: ModeKind) -> String {
+        switch m {
+        case .cold:    return "menu_bg_snow"
+        case .field:   return "menu_bg_grass"
+        case .volley:  return "menu_bg_volley"
+        case .chaos:   return "menu_bg_chaos"
+        case .qin:     return "menu_bg_qin"
+        case .river:   return "river_menu"
+        case .sanguo:  return "menu_bg_sanguo"
+        case .meeting: return "meeting_bg"
+        default:       return "menu_bg_classic"
+        }
+    }
+
     private var background: some View {
         ZStack {
-            Color(red: 0.02, green: 0.027, blue: 0.043)
-            if let ui = Art.ui("menu_bg_classic") {
+            Color(red: 0.043, green: 0.051, blue: 0.071)     // 安卓 0xFF0B0D12
+            if let ui = Art.ui(bgAsset(mode)) {
                 Image(uiImage: ui).resizable().scaledToFill()
                     .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                    .id(modeRaw)
+                    .transition(.opacity)
             }
-            LinearGradient(colors: [Color.black.opacity(0.7), .clear],
+            // 安卓：顶 150dp 0xB305070B → 透明
+            LinearGradient(colors: [Color(red: 0.02, green: 0.027, blue: 0.043).opacity(0.70), .clear],
                            startPoint: .top, endPoint: .bottom)
                 .frame(height: 150).frame(maxHeight: .infinity, alignment: .top)
-            LinearGradient(colors: [Color.black.opacity(0.8), .clear],
+            // 安卓：底 170dp 0xCC05070B → 透明
+            LinearGradient(colors: [Color(red: 0.02, green: 0.027, blue: 0.043).opacity(0.80), .clear],
                            startPoint: .bottom, endPoint: .top)
                 .frame(height: 170).frame(maxHeight: .infinity, alignment: .bottom)
         }
         .ignoresSafeArea()
+        .animation(.easeOut(duration: 0.3), value: modeRaw)
+    }
+
+    // 中间手绘牌：照安卓 fillCards，扇形 5 张，避开左侧功能列
+    private var fanLayer: some View {
+        GeometryReader { geo in
+            ZStack {
+                ForEach(Array(fanIds.enumerated()), id: \.offset) { i, id in
+                    if let ui = Art.ui(CardDB.assetName(id)) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 4).fill(Color(red: 0.98, green: 0.973, blue: 0.949))
+                            Image(uiImage: ui).resizable().scaledToFill()
+                                .padding(2)
+                                .clipShape(RoundedRectangle(cornerRadius: 3))
+                        }
+                        .frame(width: 86, height: 130)
+                        .shadow(color: .black.opacity(0.55), radius: 8, x: 0, y: 5)
+                        .rotationEffect(.degrees((Double(i) - 2) * 7))
+                        .offset(x: (Double(i) - 2) * 64, y: abs(Double(i) - 2) * 9)
+                    }
+                }
+            }
+            .frame(width: geo.size.width - 218, height: geo.size.height)
+            .offset(x: 218)
+        }
+        .allowsHitTesting(false)
+        .ignoresSafeArea()
+    }
+
+    private func refillFan() {
+        let m = mode
+        var pool = CardDB.pool.filter { c in
+            if c.virtual == true { return false }
+            if c.id == "tuankan" { return false }
+            switch m {
+            case .qin: return c.qinOnly == true
+            case .sanguo: return c.qinOnly == true || c.sgOnly == true
+            default: return c.qinOnly != true && c.sgOnly != true
+            }
+        }
+        if pool.isEmpty {
+            pool = CardDB.pool.filter { $0.virtual != true && $0.qinOnly != true && $0.sgOnly != true && $0.id != "tuankan" }
+        }
+        var picked: [String] = []
+        var guardCount = 0
+        while picked.count < 5 && guardCount < 200 && !pool.isEmpty {
+            guardCount += 1
+            let c = pool[Int.random(in: 0..<pool.count)]
+            if Art.ui(CardDB.assetName(c.id)) == nil { continue }
+            picked.append(c.id)
+        }
+        fanIds = picked
     }
 }
 
