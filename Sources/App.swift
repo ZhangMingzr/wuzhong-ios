@@ -36,7 +36,7 @@ struct MenuView: View {
                         .font(.system(size: 34, weight: .heavy))
                         .foregroundColor(Ink.paper)
                         .shadow(color: .black.opacity(0.7), radius: 6, y: 3)
-                    Text("iPhone 原生版 v0.4.0")
+                    Text("iPhone 原生版 v1.0")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(Ink.gold)
                         .tracking(2)
@@ -71,7 +71,7 @@ struct MenuView: View {
                 // 右：功能格
                 let items = menuItems
                 VStack(spacing: 12) {
-                    ForEach(0..<2, id: \.self) { row in
+                    ForEach(0..<3, id: \.self) { row in
                         HStack(spacing: 10) {
                             ForEach(0..<4, id: \.self) { col in
                                 let i = row * 4 + col
@@ -90,7 +90,7 @@ struct MenuView: View {
             }
         }
         .navigationBarHidden(true)
-        .onAppear { SoundPlayer.shared.startBGM() }
+        .onAppear { _ = LabStore.shared; SoundPlayer.shared.startBGM() }
     }
 
     private struct MenuItem {
@@ -106,6 +106,9 @@ struct MenuView: View {
             MenuItem(title: "联机对战", icon: "wifi", dest: AnyView(NetMenuView())),
             MenuItem(title: "市场仓库", icon: "cart.fill", dest: AnyView(MarketView())),
             MenuItem(title: "卡牌图鉴", icon: "square.grid.2x2.fill", dest: AnyView(GalleryView())),
+            MenuItem(title: "实验室", icon: "testtube.2", dest: AnyView(LabView())),
+            MenuItem(title: "排位", icon: "chart.bar.fill", dest: AnyView(RankView())),
+            MenuItem(title: "兑换码", icon: "ticket.fill", dest: AnyView(RedeemView())),
             MenuItem(title: "账号", icon: "person.crop.circle.fill", dest: AnyView(AccountView())),
             MenuItem(title: "设置", icon: "gearshape.fill", dest: AnyView(SettingsScreen())),
             MenuItem(title: "关于", icon: "info.circle.fill", dest: AnyView(AboutView()))
@@ -115,14 +118,14 @@ struct MenuView: View {
     private func menuCell(_ title: String, _ icon: String) -> some View {
         VStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 30))
+                .font(.system(size: 26))
                 .foregroundColor(Ink.gold)
             Text(title)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(Ink.paper)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 96)
+        .frame(height: 80)
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(Color.white.opacity(0.06))

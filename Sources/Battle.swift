@@ -210,6 +210,15 @@ struct BattleView: View {
                     .fill(Color(red: 0.043, green: 0.078, blue: 0.12).opacity(0.7))
             )
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.1), lineWidth: 1))
+            .onChange(of: engine.gameOver) { over in
+                if over {
+                    let me = engine.me
+                    let rank = me.alive ? 1 : 4
+                    RankStore.shared.settle(win: engine.winnerName == me.name, rank: rank,
+                                            players: engine.players.count,
+                                            mode: engine.mode.rawValue, aiLevel: 1)
+                }
+            }
             .onChange(of: engine.logLines.count) { _ in
                 if let last = engine.logLines.indices.last {
                     withAnimation { proxy.scrollTo(last, anchor: .bottom) }

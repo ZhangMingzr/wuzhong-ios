@@ -9,7 +9,7 @@ struct GalleryView: View {
     private let columns = [GridItem(.adaptive(minimum: 92), spacing: 12)]
 
     private var list: [Card] {
-        var arr = CardDB.all
+        var arr = CardDB.pool
         switch filter {
         case "攻击": arr = arr.filter { $0.mainKind == "attack" }
         case "防御": arr = arr.filter { $0.mainKind == "def" }

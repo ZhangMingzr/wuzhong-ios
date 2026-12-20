@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="五中装备牌"
 EXEC_NAME="Wuzhong"
-VERSION=0.4.0
+VERSION=1.0
 BUNDLE_ID="com.wuzhong.zhuangbeipai"
 
 BUILD_DIR="build"
@@ -38,6 +38,7 @@ chmod +x "$APP_DIR/$EXEC_NAME"
 cp Resources/cards.json "$APP_DIR/cards.json"
 cp Resources/Icon-60@2x.png "$APP_DIR/"
 cp Resources/Icon-60@3x.png "$APP_DIR/"
+cp Resources/Icon-1024.png "$APP_DIR/"
 cp Resources/Info.plist "$APP_DIR/Info.plist"
 printf 'APPL????' > "$APP_DIR/PkgInfo"
 

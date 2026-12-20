@@ -277,6 +277,9 @@ struct Card: Codable, Identifiable {
 
 enum CardDB {
     static let all: [Card] = load()
+    /// 实验室自定义牌（本地造，参与牌堆与图鉴）
+    static var custom: [Card] = []
+    static var pool: [Card] { all + custom }
 
     private static func load() -> [Card] {
         guard let url = Bundle.main.url(forResource: "cards", withExtension: "json"),
@@ -398,7 +401,7 @@ enum DeckBuilder {
     static func build(mode: ModeKind, seed: UInt64 = UInt64(Date().timeIntervalSince1970)) -> [Card] {
         var rng = SeededRandom(seed: seed)
         var deck: [Card] = []
-        let all = CardDB.all
+        let all = CardDB.pool
 
         if mode == .meeting {
             for d in all where allowed(d, mode: mode) {
