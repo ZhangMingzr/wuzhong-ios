@@ -204,63 +204,90 @@ struct BattleView: View {
 
     // MARK: 对手
 
+    // 顶部头像条：照安卓 renderPlayers（自己排第一、46×46 头像框、轮到谁给金框、56×10 血条、hp/max 文字、状态标签）
     private var opponentRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(engine.players.filter { $0.index != 0 }) { p in
-                    opponentCell(p)
+            HStack(spacing: 2) {
+                ForEach(engine.players) { p in
+                    playerCell(p)
                 }
-                opponentCell(engine.players[0])
             }
-            .padding(.vertical, 2)
+            .frame(maxWidth: .infinity)
         }
-        .frame(height: 60)
+        .frame(height: 96)
     }
 
-    private func opponentCell(_ p: Player) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 5) {
-                aiAvatar(p, size: 22)
-                Text(p.name)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(p.alive ? Color(red: 0.918, green: 0.949, blue: 1) : Color.gray)
-                if !p.alive {
-                    Text("出局").font(.system(size: 9)).foregroundColor(.gray)
-                }
-            }
-            HStack(spacing: 4) {
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.12)).frame(width: 60, height: 7)
-                    Capsule().fill(Color(red: 0.85, green: 0.29, blue: 0.29))
-                        .frame(width: 60 * p.hpRatio, height: 7)
-                }
-                Text(p.hpText)
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundColor(Color(red: 1, green: 0.42, blue: 0.42))
-            }
-            HStack(spacing: 3) {
-                ForEach(0..<min(p.hand.count, 12), id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(Color.white.opacity(0.22))
-                        .frame(width: 4, height: 8)
-                }
-                if p.hand.count > 12 {
-                    Text("+\(p.hand.count - 12)")
-                        .font(.system(size: 8)).foregroundColor(.white.opacity(0.4))
-                }
-            }
-            statusTags(p)
+    private func hpColor(_ p: Player) -> Color {
+        let me = engine.players[0]
+        if p.index == 0 { return Color(red: 0.204, green: 0.596, blue: 0.859) }        // #3498DB
+        if engine.mode == .qin {
+            let qinAlive = engine.players.contains { $0.team == "qin" && $0.alive && $0.index == 2 }
+            if let t = p.team, t == me.team, qinAlive { return Color(red: 0.153, green: 0.682, blue: 0.376) }  // #27AE60
+            return Color(red: 0.914, green: 0.271, blue: 0.376)                        // #E94560
         }
-        .padding(6)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color(red: 0.063, green: 0.094, blue: 0.137))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(engine.turnPlayerName == p.name ? Color(red: 0.94, green: 0.48, blue: 0.09) : Color.white.opacity(0.08), lineWidth: 1)
-        )
-        .onLongPressGesture(minimumDuration: 0.45) { debugPlayer = p }
+        if engine.mode == .sanguo {
+            let allied = (p.team == "shu" && me.team == "wu") || (p.team == "wu" && me.team == "shu")
+            if allied { return Color(red: 0.153, green: 0.682, blue: 0.376) }
+            return Color(red: 0.914, green: 0.271, blue: 0.376)
+        }
+        return Color(red: 0.914, green: 0.271, blue: 0.376)
+    }
+
+    private func playerCell(_ p: Player) -> some View {
+        let isTurn = !engine.gameOver && engine.turnIdx == p.index
+        return VStack(spacing: 1) {
+            // 头像：46×46 框，轮到谁出牌就套金圈（安卓 turnRing 0xFFFFB038）
+            ZStack {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(isTurn ? Color(red: 1, green: 0.69, blue: 0.22).opacity(0.13) : Color.clear)
+                avatarBit(p, size: p.isAI ? 32 : 34)
+            }
+            .frame(width: 46, height: 46)
+            .overlay(RoundedRectangle(cornerRadius: 6)
+                .stroke(isTurn ? Color(red: 1, green: 0.69, blue: 0.22) : Color.clear, lineWidth: 2))
+
+            Text(p.name)
+                .font(.system(size: 12))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .frame(maxWidth: 110)
+                .opacity(p.alive ? 1 : 0.5)
+
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 0).fill(Color(red: 0.2, green: 0.2, blue: 0.2))
+                RoundedRectangle(cornerRadius: 0).fill(hpColor(p))
+                    .frame(width: CGFloat(56) * p.hpRatio)
+            }
+            .frame(width: 56, height: 10)
+
+            Text("\(max(0, p.hp))/\(p.maxHp)")
+                .font(.system(size: 10))
+                .foregroundColor(hpColor(p))
+
+            if p.controlled {
+                tag("被控" + (p.ctrlTurns > 0 ? "\(p.ctrlTurns)回合" : ""), Color(red: 0.914, green: 0.271, blue: 0.376))
+            }
+            if p.bonusDmg > 0 { tag("伤害+\(p.bonusDmg)", Color(red: 0.945, green: 0.769, blue: 0.059)) }
+            if p.virus > 0 { tag("病毒", Color(red: 0.557, green: 0.266, blue: 0.678)) }
+            if p.dot > 0 { tag("红笔\(p.dotVal)", Color(red: 0.902, green: 0.494, blue: 0.133)) }
+            if p.xiangyu { tag("项羽", Color(red: 0.902, green: 0.494, blue: 0.133)) }
+            if p.permPhysBlock > 0 { tag("永久防御+\(p.permPhysBlock)", Color(red: 0.086, green: 0.627, blue: 0.522)) }
+            if p.roundInvincible { tag("无敌", Color(red: 0.102, green: 0.737, blue: 0.612)) }
+            if p.sleep { tag("睡觉", Color(red: 0.204, green: 0.596, blue: 0.859)) }
+            if p.immunoMagic > 0 { tag("免魔\(p.immunoMagic)", Color(red: 0.180, green: 0.525, blue: 0.757)) }
+            if !p.alive { tag("已死亡", Color(red: 0.914, green: 0.271, blue: 0.376)) }
+        }
+        .padding(.horizontal, 6).padding(.vertical, 4)
+    }
+
+    private func avatarBit(_ p: Player, size: CGFloat) -> some View {
+        Group {
+            if p.index == 0 {
+                AvatarView(size: size)
+            } else {
+                aiAvatar(p, size: size)
+            }
+        }
     }
 
     // 极寒飘雪（逐帧 Canvas，跟安卓同一种感觉）
@@ -317,18 +344,8 @@ struct BattleView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     if let c = engine.battleCard {
-                        CardFace(card: c, width: 82)
+                        CardFace(card: c, width: 79.7)          // 安卓战场牌基准高 120dp
                             .offset(y: cardSlide)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(c.name)
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(Color(red: 0.918, green: 0.949, blue: 1))
-                            Text(c.skillList.first?.text ?? "")
-                                .font(.system(size: 10))
-                                .foregroundColor(.white.opacity(0.75))
-                                .frame(maxWidth: 260, alignment: .leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
                         if let d = engine.battleDefenseCard {
                             CardFace(card: d, width: 62)
                         }
@@ -343,19 +360,14 @@ struct BattleView: View {
             }
             .frame(maxHeight: .infinity)
 
-            HStack(spacing: 6) {
-                Text("— 战场 —")
-                    .font(.system(size: 8))
-                    .foregroundColor(.white.opacity(0.35))
-                Spacer()
-                Text("第 \(engine.roundNo) 轮 · \(engine.turnPlayerName)")
-                    .font(.system(size: 9))
-                    .foregroundColor(.white.opacity(0.4))
-            }
-            .padding(.horizontal, 4)
+            Text("— 战场 —")
+                .font(.system(size: 8))
+                .foregroundColor(.white.opacity(0.35))
+                .frame(maxWidth: .infinity)
+                .frame(height: 12)
 
             logBox
-                .frame(height: 46)
+                .frame(height: 40)
         }
     }
 
@@ -377,7 +389,7 @@ struct BattleView: View {
             .frame(maxHeight: .infinity)
             .background(
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(red: 0.043, green: 0.078, blue: 0.12).opacity(0.7))
+                    .fill(Color(red: 0.063, green: 0.078, blue: 0.118).opacity(0.60))
             )
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.1), lineWidth: 1))
             .onChange(of: engine.gameOver) { over in
@@ -466,18 +478,18 @@ struct BattleView: View {
                 .disabled(!engine.myTurn)
                 .opacity(engine.myTurn ? 1 : 0.5)
             if !engine.training && !engine.noWare {
-                smallButton("仓库(Q)") { showWarehouse = true }
+                smallButton("仓库(Q)", tint: Color(red: 0.776, green: 0.565, blue: 0.165)) { showWarehouse = true }
             }
             smallButton("暂停(P)") { showPause = true }
         }
         .frame(height: 30)
     }
 
-    private func smallButton(_ title: String, _ action: @escaping () -> Void) -> some View {
+    private func smallButton(_ title: String, tint: Color = .white, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(.white)
+                .foregroundColor(tint)
                 .padding(.horizontal, 10)
                 .frame(height: 28)
                 .background(RoundedRectangle(cornerRadius: 7).fill(Color(red: 0.08, green: 0.1, blue: 0.14).opacity(0.85)))

@@ -173,42 +173,47 @@ struct MenuView: View {
                     .padding(.trailing, 190)
                     .padding(.bottom, 30)
 
-                    // 右下：开始对战 + ?
-                    VStack(alignment: .trailing, spacing: 8) {
-                        Text("v1.0")
-                            .font(.system(size: 9))
-                            .foregroundColor(Ink.paper.opacity(0.6))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        HStack(spacing: 8) {
-                            Button { showModeHelp = true } label: {
-                                Text("?")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(Ink.paper)
-                                    .frame(width: 40, height: 40)
-                                    .background(Circle().fill(Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.7)))
-                                    .overlay(Circle().stroke(Color(red: 0.66, green: 0.78, blue: 0.9).opacity(0.55), lineWidth: 2))
+                    // 右下开始对战（照安卓：158×56，右 22 底 28）
+                    Button { startTraining = false; startMode = mode } label: {
+                        VStack(spacing: 0) {
+                            HStack(spacing: 6) {
+                                Text("›").font(.system(size: 20, weight: .bold)).foregroundColor(Color(red: 0.227, green: 0.102, blue: 0))
+                                Text("开始对战").font(.system(size: 18, weight: .heavy)).foregroundColor(Color(red: 0.133, green: 0.063, blue: 0))
                             }
-                            Button { startTraining = false; startMode = mode } label: {
-                                VStack(spacing: 0) {
-                                    HStack(spacing: 6) {
-                                        Text("›").font(.system(size: 20, weight: .bold))
-                                        Text("开始对战").font(.system(size: 18, weight: .heavy))
-                                    }
-                                    Text("START").font(.system(size: 8)).tracking(1)
-                                }
-                                .foregroundColor(Color(red: 0.13, green: 0.06, blue: 0))
-                                .frame(width: 158, height: 56)
-                                .background(RoundedRectangle(cornerRadius: 10)
-                                    .fill(LinearGradient(colors: [Color(red: 1, green: 0.61, blue: 0.24),
-                                                                  Color(red: 0.91, green: 0.35, blue: 0.03)],
-                                                         startPoint: .top, endPoint: .bottom)))
-                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(red: 1, green: 0.8, blue: 0.59), lineWidth: 1))
-                            }
-                            .buttonStyle(PlainButtonStyle())
+                            Text("START").font(.system(size: 8)).tracking(1).foregroundColor(Color(red: 0.361, green: 0.173, blue: 0).opacity(0.87))
                         }
+                        .frame(width: 158, height: 56)
+                        .background(RoundedRectangle(cornerRadius: 10)
+                            .fill(LinearGradient(colors: [Color(red: 1, green: 0.612, blue: 0.243),
+                                                          Color(red: 0.914, green: 0.345, blue: 0.031)],
+                                                 startPoint: .top, endPoint: .bottom)))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(red: 1, green: 0.804, blue: 0.588), lineWidth: 1))
+                        .shadow(color: .black.opacity(0.35), radius: 4, y: 3)
                     }
+                    .buttonStyle(PlainButtonStyle())
                     .padding(.trailing, 22).padding(.bottom, 28)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+
+                    // 「?」照安卓在开始对战正上方：44×44，右 64 底 92
+                    Button { showModeHelp = true } label: {
+                        Text("?")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundColor(Color(red: 0.918, green: 0.949, blue: 1))
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(Color(red: 0.039, green: 0.055, blue: 0.09).opacity(0.69)))
+                            .overlay(Circle().stroke(Color(red: 0.663, green: 0.776, blue: 0.910).opacity(0.53), lineWidth: 2))
+                            .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .padding(.trailing, 64).padding(.bottom, 92)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+
+                    // 版本号照安卓在左下：left 24，贴底
+                    Text("v1.0")
+                        .font(.system(size: 9))
+                        .foregroundColor(Color(red: 0.878, green: 0.894, blue: 0.933).opacity(0.69))
+                        .padding(.leading, 24).padding(.bottom, 4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 }
             }
         }
