@@ -67,7 +67,12 @@ final class Player: Identifiable {
     var hpRatio: CGFloat { maxHp > 0 ? max(0, CGFloat(hp) / CGFloat(maxHp)) : 0 }
 
     var hasAttackSkill: Bool {
-        hand.contains { $0.activeSkillIndexes.contains { i in $0.skillList[i].kind == "attack" } }
+        for c in hand {
+            for i in c.activeSkillIndexes where c.skillList[i].kind == "attack" {
+                return true
+            }
+        }
+        return false
     }
 }
 
@@ -117,13 +122,13 @@ final class GameEngine: ObservableObject {
             let n = aiNames[(i - 1) % aiNames.count]
             players.append(Player(index: i, name: n, isAI: true, colorIndex: i))
         }
-        startNewGame()
+        self.startNewGame()
     }
 
     // MARK: 开局
 
     func restartGame() {
-        startNewGame()
+        self.startNewGame()
     }
 
     private func startNewGame() {
@@ -135,15 +140,15 @@ final class GameEngine: ObservableObject {
         gameOver = false
         winnerName = nil
 
-        log("【\(mode.title)】牌堆 \(deck.count) 张，\(players.count) 人对局")
+        self.log("【\(mode.title)】牌堆 \(deck.count) 张，\(players.count) 人对局")
         for p in players {
             p.hp = p.maxHp
             p.dead = false
             p.hand.removeAll()
             p.equips.removeAll()
-            draw(p, 10)
+            self.draw(p, 10)
         }
-        beginTurn()
+        self.beginTurn()
     }
 
     private func bump() { tick += 1 }
@@ -151,7 +156,7 @@ final class GameEngine: ObservableObject {
     func log(_ t: String) {
         logLines.append(t)
         if logLines.count > 400 { logLines.removeFirst(logLines.count - 400) }
-        bump()
+        self.bump()
     }
 
     // MARK: 牌堆
@@ -161,7 +166,7 @@ final class GameEngine: ObservableObject {
             if discard.isEmpty { return nil }
             deck = discard.shuffled()
             discard.removeAll()
-            log("弃牌堆洗回牌堆")
+            self.log("弃牌堆洗回牌堆")
         }
         return deck.popLast()
     }
@@ -188,7 +193,7 @@ final class GameEngine: ObservableObject {
         guard let p = currentPlayer() else { return }
         if !p.alive {
             p.dead = true
-            nextTurn()
+            self.nextTurn()
             return
         }
 
@@ -203,16 +208,16 @@ final class GameEngine: ObservableObject {
             p.dot = 0
             p.sleep = false
             p.controlled = false
-            log("\(p.name)疫苗清除了身上所有负面状态！")
+            self.log("\(p.name)疫苗清除了身上所有负面状态！")
         }
 
         // 隔夜冰红茶的屁
         if pendingGas > 0 {
             let gas = pendingGas
             pendingGas = 0
-            log("隔夜冰红茶的屁炸开了，对所有人造成\(gas)点魔法伤害！")
+            self.log("隔夜冰红茶的屁炸开了，对所有人造成\(gas)点魔法伤害！")
             for v in players where v.alive {
-                _ = applyDamage(target: v, source: p, rawDmg: gas, ele: "magic", isAOE: true)
+                _ = self.applyDamage(target: v, source: p, rawDmg: gas, ele: "magic", isAOE: true)
             }
             if gameOver { return }
         }
@@ -221,23 +226,23 @@ final class GameEngine: ObservableObject {
         if p.dot > 0 {
             p.hp = max(0, p.hp - max(1, p.dotVal))
             p.dot -= 1
-            log("\(p.name)红笔-\(max(1, p.dotVal))")
-            if p.hp <= 0 { killPlayer(p, by: "红笔") ; if gameOver { return } }
+            self.log("\(p.name)红笔-\(max(1, p.dotVal))")
+            if p.hp <= 0 { self.killPlayer(p, by: "红笔") ; if gameOver { return } }
         }
         // 病毒
         if p.virus > 0 {
             p.hp = max(0, p.hp - 1)
             p.virus -= 1
-            log("\(p.name)病毒发作-1")
-            if p.hp <= 0 { killPlayer(p, by: "病毒"); if gameOver { return } }
+            self.log("\(p.name)病毒发作-1")
+            if p.hp <= 0 { self.killPlayer(p, by: "病毒"); if gameOver { return } }
         }
 
         // 免疫装备倒计时
         if p.immunoMagic > 0 {
             p.immunoMagic -= 1
             if p.immunoMagic == 0 {
-                removeEquip(p, eq: "immuno_magic")
-                log("\(p.name)的疫苗过期了")
+                self.removeEquip(p, eq: "immuno_magic")
+                self.log("\(p.name)的疫苗过期了")
             }
         }
         if p.headphoneMagic > 0 { p.headphoneMagic -= 1 }
@@ -251,10 +256,10 @@ final class GameEngine: ObservableObject {
             p.ctrlTurns -= 1
             if p.ctrlTurns <= 0 {
                 p.controlled = false
-                log("\(p.name)的控制解除了")
+                self.log("\(p.name)的控制解除了")
             } else {
-                log("\(p.name)被控住了，这回合出不了牌")
-                nextTurn()
+                self.log("\(p.name)被控住了，这回合出不了牌")
+                self.nextTurn()
                 return
             }
         }
@@ -262,36 +267,36 @@ final class GameEngine: ObservableObject {
         // 鸿合管家：轮到自己把手牌重置到 10 张
         if p.handReset && p.hand.count > 10 {
             while p.hand.count > 10 { discard.append(p.hand.removeLast()) }
-            log("\(p.name)的鸿合管家把手牌压回 10 张")
+            self.log("\(p.name)的鸿合管家把手牌压回 10 张")
         }
 
         // 补牌到 10
         if p.hand.count < 10 {
             let need = 10 - p.hand.count
-            draw(p, need)
-            log("\(p.name)补牌 \(need) 张，手牌 \(p.hand.count) 张")
+            self.draw(p, need)
+            self.log("\(p.name)补牌 \(need) 张，手牌 \(p.hand.count) 张")
         }
 
         // 周期摸牌
         if p.periodicTurns > 0 {
             p.periodicLeft -= 1
             if p.periodicLeft <= 0 {
-                draw(p, p.periodicCards)
+                self.draw(p, p.periodicCards)
                 p.periodicLeft = p.periodicTurns
-                log("\(p.name)的大垃圾桶自动摸了 \(p.periodicCards) 张")
+                self.log("\(p.name)的大垃圾桶自动摸了 \(p.periodicCards) 张")
             }
         }
 
         turnPlayerName = p.name
-        bump()
+        self.bump()
         if p.isAI {
             myTurn = false
             busy = true
-            schedule(after: aiDelay) { self.aiTurn(p) }
+            self.schedule(after: aiDelay) { self.aiTurn(p) }
         } else {
             myTurn = true
             busy = false
-            bump()
+            self.bump()
         }
     }
 
@@ -299,20 +304,20 @@ final class GameEngine: ObservableObject {
         if gameOver { return }
         if players.filter({ $0.alive }).isEmpty {
             gameOver = true
-            bump()
+            self.bump()
             return
         }
-        var guard = 0
+        var spins = 0
         repeat {
             turnIdx = (turnIdx + 1) % players.count
             if turnIdx == 0 { roundNo += 1 }
-            guard += 1
-        } while !players[turnIdx].alive && guard < players.count * 3
+            spins += 1
+        } while !players[turnIdx].alive && spins < players.count * 3
 
         battleCard = nil
         battleDefenseCard = nil
         busy = false
-        beginTurn()
+        self.beginTurn()
     }
 
     func currentPlayer() -> Player? {
@@ -332,11 +337,11 @@ final class GameEngine: ObservableObject {
         guard !gameOver, myTurn, !busy else { return }
         let p = me
         guard p.alive, handIndex >= 0, handIndex < p.hand.count else { return }
-        guard !p.controlled else { log("你被控住了，不能主动出牌"); return }
+        guard !p.controlled else { self.log("你被控住了，不能主动出牌"); return }
         let card = p.hand[handIndex]
         guard skillIndex >= 0, skillIndex < card.skillList.count else { return }
         let skill = card.skillList[skillIndex]
-        guard skill.kind != "def" else { log("这张牌只能用来防御"); return }
+        guard skill.kind != "def" else { self.log("这张牌只能用来防御"); return }
 
         removeFromHand(p, handIndex)
         p.lastPlayed2 = p.lastPlayed
@@ -345,33 +350,33 @@ final class GameEngine: ObservableObject {
         busy = true
         battleCard = card
         battleDefenseCard = nil
-        log("你打出【\(card.name)】：\(skill.text ?? "")")
-        bump()
+        self.log("你打出【\(card.name)】：\(skill.text ?? "")")
+        self.bump()
 
         switch skill.kind {
         case "attack":
             guard let ti = targetIndex, ti < players.count, players[ti].alive else {
                 // 没有目标（全灭），直接进下一人
-                finishPlay(p)
+                self.finishPlay(p)
                 return
             }
             let target = players[ti]
-            dealAttack(attacker: p, defender: target, card: card, skill: skill) {
+            self.dealAttack(attacker: p, defender: target, card: card, skill: skill) {
                 self.finishPlay(p)
             }
         case "control":
             guard let ti = targetIndex, ti < players.count, players[ti].alive else {
-                finishPlay(p)
+                self.finishPlay(p)
                 return
             }
-            resolveControl(attacker: p, target: players[ti], card: card, skill: skill) {
+            self.resolveControl(attacker: p, target: players[ti], card: card, skill: skill) {
                 self.finishPlay(p)
             }
         case "equip":
-            applyEquip(p, card: card, skill: skill)
-            schedule(after: 0.6) { self.finishPlay(p) }
+            self.applyEquip(p, card: card, skill: skill)
+            self.schedule(after: 0.6) { self.finishPlay(p) }
         default:
-            resolveFunc(p, card: card, skill: skill) {
+            self.resolveFunc(p, card: card, skill: skill) {
                 self.finishPlay(p)
             }
         }
@@ -379,10 +384,10 @@ final class GameEngine: ObservableObject {
 
     func passTurn() {
         guard !gameOver, myTurn, !busy else { return }
-        log("你选择不出牌")
+        self.log("你选择不出牌")
         myTurn = false
         busy = true
-        schedule(after: 0.35) { self.nextTurn() }
+        self.schedule(after: 0.35) { self.nextTurn() }
     }
 
     private func finishPlay(_ p: Player) {
@@ -390,25 +395,25 @@ final class GameEngine: ObservableObject {
         discard.append(battleCard ?? p.lastPlayed ?? Card(id: "none", name: "?", stars: 1, skills: []))
         // 补牌：手上不足 3 张直接补到 10 张
         if p.hand.count < 3 {
-            draw(p, 10 - p.hand.count)
-            log("\(p.name)手牌不足3张，直接补牌到\(p.hand.count)张")
+            self.draw(p, 10 - p.hand.count)
+            self.log("\(p.name)手牌不足3张，直接补牌到\(p.hand.count)张")
         }
         if p.extraPlays > 0 {
             p.extraPlays -= 1
-            log("\(p.name)还能多出一张牌（剩余\(p.extraPlays)次）")
+            self.log("\(p.name)还能多出一张牌（剩余\(p.extraPlays)次）")
             battleCard = nil
             busy = false
             if p.isAI {
-                schedule(after: 0.6) { self.aiTurn(p) }
+                self.schedule(after: 0.6) { self.aiTurn(p) }
             } else {
                 myTurn = true
-                bump()
+                self.bump()
             }
             return
         }
         busy = true
-        bump()
-        schedule(after: 1.0) {
+        self.bump()
+        self.schedule(after: 1.0) {
             self.battleCard = nil
             self.battleDefenseCard = nil
             self.bump()
@@ -427,7 +432,7 @@ final class GameEngine: ObservableObject {
     }
 
     private func dealAttack(attacker: Player, defender: Player, card: Card, skill: Skill, completion: @escaping () -> Void) {
-        var dmg = baseDamage(attacker: attacker, defender: defender, skill: skill)
+        var dmg = self.baseDamage(attacker: attacker, defender: defender, skill: skill)
         let ele = skill.ele ?? "phys"
         let isTrue = skill.b(skill.trueDmg)
         var eleKey = ele
@@ -441,35 +446,35 @@ final class GameEngine: ObservableObject {
                 completion()
                 return
             }
-            promptDefense(defender: defender, attacker: attacker, card: card, dmg: dmg, ele: eleKey, isControl: false) { defCard, defSkill in
+            self.promptDefense(defender: defender, attacker: attacker, card: card, dmg: dmg, ele: eleKey, isControl: false) { defCard, defSkill in
                 var finalDmg = dmg
                 var controlled = false
                 if let dc = defCard, let ds = defSkill {
                     self.battleDefenseCard = dc
                     self.discard.append(dc)
-                    log("\(defender.name)用【\(dc.name)】防御")
+                    self.log("\(defender.name)用【\(dc.name)】防御")
                     if ds.defMode == "dodge" {
                         finalDmg = 0
-                        log("\(defender.name)完全闪避了这次攻击")
+                        self.log("\(defender.name)完全闪避了这次攻击")
                     } else if ds.b(skill.dismantle) {
                         finalDmg = 0
-                        log("\(defender.name)拆掉了这张攻击牌")
+                        self.log("\(defender.name)拆掉了这张攻击牌")
                     } else if ds.b(skill.reflectPhys) {
                         finalDmg = 0
                         let back = ds.i(skill.reflectVal)
-                        log("\(defender.name)反打 \(back) 点物理伤害")
+                        self.log("\(defender.name)反打 \(back) 点物理伤害")
                         _ = self.applyDamage(target: attacker, source: defender, rawDmg: back, ele: "phys", isAOE: false)
                     } else if let eb = ds.eleBlock, eb == ele && eb != "control" {
                         finalDmg = 0
-                        log("\(defender.name)免疫了这次\(ele == "magic" ? "魔法" : "物理")伤害")
+                        self.log("\(defender.name)免疫了这次\(ele == "magic" ? "魔法" : "物理")伤害")
                     } else if let block = ds.blockOrNil(), block > 0 {
                         finalDmg = max(0, dmg - block)
-                        log("\(defender.name)格挡 \(block) 点，剩 \(finalDmg)")
+                        self.log("\(defender.name)格挡 \(block) 点，剩 \(finalDmg)")
                     } else if ds.b(skill.transferAll) || ds.b(skill.shieldBy) || ds.b(skill.randomTransfer) {
                         finalDmg = 0
                         let others = self.players.filter { $0.alive && $0.index != defender.index && $0.index != attacker.index }
                         if let t = others.max(by: { $0.hp < $1.hp }) {
-                            log("\(defender.name)把伤害转给了\(t.name)")
+                            self.log("\(defender.name)把伤害转给了\(t.name)")
                             _ = self.applyDamage(target: t, source: attacker, rawDmg: dmg, ele: ele, isAOE: false)
                         }
                     } else if ds.b(skill.destroyOnDef) {
@@ -478,10 +483,10 @@ final class GameEngine: ObservableObject {
                             let i = Int.random(in: 0..<attacker.hand.count)
                             let c = attacker.hand.remove(at: i)
                             self.discard.append(c)
-                            log("\(defender.name)打碎了\(attacker.name)的【\(c.name)】")
+                            self.log("\(defender.name)打碎了\(attacker.name)的【\(c.name)】")
                         }
                     } else if ds.b(skill.keepDef) {
-                        log("\(defender.name)的防御牌保留")
+                        self.log("\(defender.name)的防御牌保留")
                     }
                     _ = controlled
                 }
@@ -511,9 +516,9 @@ final class GameEngine: ObservableObject {
 
     private func promptDefense(defender: Player, attacker: Player, card: Card, dmg: Int, ele: String, isControl: Bool, completion: @escaping (Card?, Skill?) -> Void) {
         if gameOver || !defender.alive { completion(nil, nil); return }
-        let valid = validDefenseIndexes(defender: defender, ele: ele, isControl: isControl)
+        let valid = self.validDefenseIndexes(defender: defender, ele: ele, isControl: isControl)
         if defender.isAI {
-            if let idx = aiPickDefense(defender: defender, valid: valid, dmg: dmg) {
+            if let idx = self.aiPickDefense(defender: defender, valid: valid, dmg: dmg) {
                 let c = defender.hand[idx]
                 let s = c.skillList.filter { $0.kind == "def" }.first
                 defender.hand.remove(at: idx)
@@ -524,7 +529,7 @@ final class GameEngine: ObservableObject {
             return
         }
         if valid.isEmpty {
-            log("你没有能挡的牌，硬吃这一下")
+            self.log("你没有能挡的牌，硬吃这一下")
             completion(nil, nil)
             return
         }
@@ -533,7 +538,7 @@ final class GameEngine: ObservableObject {
         defenseRequest = DefenseRequest(attackerName: attacker.name, cardName: card.name, dmg: d, ele: ele, isControl: isControl, validIndexes: valid)
         pendingDefenseResume = { completion(nil, nil) }
         self.pendingDefenseHandler = completion
-        bump()
+        self.bump()
     }
 
     private var pendingDefenseHandler: ((Card?, Skill?) -> Void)? = nil
@@ -545,11 +550,11 @@ final class GameEngine: ObservableObject {
         if let idx = handIndex, idx >= 0, idx < me.hand.count {
             let c = me.hand.remove(at: idx)
             let s = c.skillList.filter { $0.kind == "def" }.first
-            bump()
+            self.bump()
             handler(c, s)
         } else {
-            log("你选择了不防御")
-            bump()
+            self.log("你选择了不防御")
+            self.bump()
             handler(nil, nil)
         }
     }
@@ -600,11 +605,11 @@ final class GameEngine: ObservableObject {
 
     func resolveControl(attacker: Player, target: Player, card: Card, skill: Skill, completion: @escaping () -> Void) {
         if target.immuneControl || target.immuneCtrlTurns > 0 {
-            log("\(target.name)免疫了控制")
+            self.log("\(target.name)免疫了控制")
             completion()
             return
         }
-        promptDefense(defender: target, attacker: attacker, card: card, dmg: 0, ele: "control", isControl: true) { defCard, _ in
+        self.promptDefense(defender: target, attacker: attacker, card: card, dmg: 0, ele: "control", isControl: true) { defCard, _ in
             if let dc = defCard {
                 self.battleDefenseCard = dc
                 self.discard.append(dc)
@@ -618,14 +623,14 @@ final class GameEngine: ObservableObject {
 
     private func applyControl(attacker: Player, target: Player, turns: Int) {
         if target.immuneControl || target.immuneCtrlTurns > 0 {
-            log("\(target.name)免疫了控制")
+            self.log("\(target.name)免疫了控制")
             return
         }
         target.controlled = true
         target.ctrlTurns = max(target.ctrlTurns, turns)
-        log("\(target.name)被控 \(turns) 回合")
+        self.log("\(target.name)被控 \(turns) 回合")
         // 铜线圈子断裂
-        bump()
+        self.bump()
     }
 
     // MARK: 伤害
@@ -638,27 +643,27 @@ final class GameEngine: ObservableObject {
         // 尺子碎片：挡下并原样反弹一次
         if target.reflectOnce {
             target.reflectOnce = false
-            log("\(target.name)的尺子碎片挡下并反打 \(dmg) 点")
-            if let s = source { _ = applyDamage(target: s, source: target, rawDmg: dmg, ele: ele, isAOE: false) }
+            self.log("\(target.name)的尺子碎片挡下并反打 \(dmg) 点")
+            if let s = source { _ = self.applyDamage(target: s, source: target, rawDmg: dmg, ele: ele, isAOE: false) }
             return 0
         }
         // 屁转魔法
         if target.reflectAllMagic > 0 && ele == "magic" {
             target.reflectAllMagic -= 1
-            log("\(target.name)免疫了魔法，把伤害转成屁打给其他人")
+            self.log("\(target.name)免疫了魔法，把伤害转成屁打给其他人")
             for t in players where t.alive && t.index != target.index {
-                _ = applyDamage(target: t, source: target, rawDmg: dmg, ele: "magic", isAOE: true)
+                _ = self.applyDamage(target: t, source: target, rawDmg: dmg, ele: "magic", isAOE: true)
             }
             return 0
         }
         if target.roundInvincible {
-            log("\(target.name)本回合无敌，伤害无效")
+            self.log("\(target.name)本回合无敌，伤害无效")
             return 0
         }
         if ele == "magic" {
-            if target.immunoMagic > 0 { log("\(target.name)疫苗免疫了魔法伤害"); return 0 }
-            if target.headphoneMagic > 0 { log("\(target.name)耳机免疫了魔法伤害"); return 0 }
-            if target.maskMagic > 0 { target.maskMagic -= 1; log("\(target.name)口罩免疫了魔法伤害"); return 0 }
+            if target.immunoMagic > 0 { self.log("\(target.name)疫苗免疫了魔法伤害"); return 0 }
+            if target.headphoneMagic > 0 { self.log("\(target.name)耳机免疫了魔法伤害"); return 0 }
+            if target.maskMagic > 0 { target.maskMagic -= 1; self.log("\(target.name)口罩免疫了魔法伤害"); return 0 }
         }
         if ele == "phys" {
             // 猪鼻子这类装备的物理防御
@@ -667,13 +672,13 @@ final class GameEngine: ObservableObject {
             if block > 0 {
                 let used = min(block, dmg)
                 dmg -= used
-                log("\(target.name)的物理防御抵消 \(used) 点，剩 \(dmg)")
+                self.log("\(target.name)的物理防御抵消 \(used) 点，剩 \(dmg)")
             }
         }
         // 免疫魔法（3470卫士）
         if ele == "magic" {
             if target.equips.contains(where: { $0.skillList.contains { $0.eq == "admin_guard" } }) {
-                log("\(target.name)的370卫士挡住了魔法")
+                self.log("\(target.name)的370卫士挡住了魔法")
                 return 0
             }
         }
@@ -682,31 +687,31 @@ final class GameEngine: ObservableObject {
 
         target.hp = max(0, target.hp - dmg)
         if let s = source { target.hate[s.index, default: 0] += dmg }
-        log("\(target.name)受到 \(dmg) 点\(eleName(ele))伤害，剩 \(max(0, target.hp))")
+        self.log("\(target.name)受到 \(dmg) 点\(eleName(ele))伤害，剩 \(max(0, target.hp))")
 
         // 竹节蛇：挨打摸一张
         if target.ondraw {
-            draw(target, 1)
+            self.draw(target, 1)
             target.ondraw = false
-            removeEquip(target, eq: "ondraw")
-            log("\(target.name)的竹节蛇摸了一张")
+            self.removeEquip(target, eq: "ondraw")
+            self.log("\(target.name)的竹节蛇摸了一张")
         }
         // 免死
         if target.hp <= 0 {
             if target.reviveOnce {
                 target.reviveOnce = false
                 target.hp = target.maxHp
-                log("\(target.name)的司母戒顶触发，满血复活！")
+                self.log("\(target.name)的司母戒顶触发，满血复活！")
             } else if target.deadsave {
                 target.deadsave = false
                 target.hp = 1
-                removeEquip(target, eq: "deathsave")
-                log("\(target.name)的免死护符挡下了致命伤，回到 1 血")
+                self.removeEquip(target, eq: "deathsave")
+                self.log("\(target.name)的免死护符挡下了致命伤，回到 1 血")
             }
         }
-        if target.hp <= 0 { killPlayer(target, by: "伤害") }
-        checkWin()
-        bump()
+        if target.hp <= 0 { self.killPlayer(target, by: "伤害") }
+        self.checkWin()
+        self.bump()
         return dmg
     }
 
@@ -729,18 +734,18 @@ final class GameEngine: ObservableObject {
     private func applyHitExtras(attacker: Player, defender: Player, skill: Skill) {
         if skill.b(skill_virus) {
             defender.virus += 1
-            log("\(defender.name)感染了新冠")
+            self.log("\(defender.name)感染了新冠")
         }
         if let d = skill.dot, let v = d.val, let t = d.turns {
             defender.dot += t
             defender.dotVal = v
-            log("\(defender.name)中了红笔，持续 \(t) 回合 -\(v)")
+            self.log("\(defender.name)中了红笔，持续 \(t) 回合 -\(v)")
         }
         if skill.b(skill_destroyHand) && !defender.hand.isEmpty {
             let i = Int.random(in: 0..<defender.hand.count)
             let c = defender.hand.remove(at: i)
             discard.append(c)
-            log("\(defender.name)被打碎一张手牌【\(c.name)】")
+            self.log("\(defender.name)被打碎一张手牌【\(c.name)】")
         }
         if skill.b(skill_steal) && !defender.hand.isEmpty {
             let n = max(1, skill.i(skill.stealCount))
@@ -748,12 +753,12 @@ final class GameEngine: ObservableObject {
                 let i = Int.random(in: 0..<defender.hand.count)
                 let c = defender.hand.remove(at: i)
                 attacker.hand.append(c)
-                log("\(attacker.name)偷走了\(defender.name)的【\(c.name)】")
+                self.log("\(attacker.name)偷走了\(defender.name)的【\(c.name)】")
             }
         }
         if skill.i(skill.drawOnHit) > 0 {
-            draw(attacker, skill.i(skill.drawOnHit))
-            log("\(attacker.name)命中后摸了 \(skill.i(skill.drawOnHit)) 张")
+            self.draw(attacker, skill.i(skill.drawOnHit))
+            self.log("\(attacker.name)命中后摸了 \(skill.i(skill.drawOnHit)) 张")
         }
         if skill.b(skill_sweep) && !defender.hand.isEmpty {
             let n = max(1, skill.i(skill.sweepCount))
@@ -761,7 +766,7 @@ final class GameEngine: ObservableObject {
                 let i = Int.random(in: 0..<defender.hand.count)
                 let c = defender.hand.remove(at: i)
                 discard.append(c)
-                log("\(defender.name)的【\(c.name)】被扫飞")
+                self.log("\(defender.name)的【\(c.name)】被扫飞")
             }
         }
     }
@@ -778,8 +783,8 @@ final class GameEngine: ObservableObject {
         let cards = p.hand
         p.hand.removeAll()
         discard.append(contentsOf: cards)
-        log("\(p.name)出局了（\(by)）")
-        checkWin()
+        self.log("\(p.name)出局了（\(by)）")
+        self.checkWin()
     }
 
     func checkWin() {
@@ -789,11 +794,11 @@ final class GameEngine: ObservableObject {
             gameOver = true
             winnerName = alive.first?.name
             if let w = winnerName, alive.first?.index == 0 {
-                log("你赢了！")
+                self.log("你赢了！")
             } else {
-                log("\(winnerName ?? "无人")赢了这一局")
+                self.log("\(winnerName ?? "无人")赢了这一局")
             }
-            bump()
+            self.bump()
         }
     }
 
@@ -808,11 +813,11 @@ final class GameEngine: ObservableObject {
         case "immuno_magic": p.immunoMagic = skill.i(skill.turns)
         default: break
         }
-        if let v = skill.physBlockVal, v > 0 { log("\(p.name)物理防御 +\(v)") }
+        if let v = skill.physBlockVal, v > 0 { self.log("\(p.name)物理防御 +\(v)") }
         if skill.b(skill.equipImmuneCtrl) { p.immuneCtrlTurns = 99 }
         if let mul = skill.permDmgMul, mul > 1 { p.dmgMul = mul }
-        log("【\(card.name)】装备到\(p.name)的场上")
-        bump()
+        self.log("【\(card.name)】装备到\(p.name)的场上")
+        self.bump()
     }
 
     private func removeEquip(_ p: Player, eq: String) {
@@ -834,7 +839,7 @@ final class GameEngine: ObservableObject {
             lines.append("回了 \(p.hp - before) 血（\(p.hp)/\(p.maxHp)）")
         }
         if let n = skill.draw, n > 0 {
-            draw(p, n)
+            self.draw(p, n)
             lines.append("摸了 \(n) 张")
         }
         if let n = skill.ammo, n > 0 {
@@ -912,8 +917,8 @@ final class GameEngine: ObservableObject {
         if skill.b(skill.killDirect) {
             let others = players.filter { $0.alive && $0.index != p.index }
             if let t = others.min(by: { $0.hp < $1.hp }) {
-                log("铲车直接铲向\(t.name)，挡不住！")
-                killPlayer(t, by: "铲车")
+                self.log("铲车直接铲向\(t.name)，挡不住！")
+                self.killPlayer(t, by: "铲车")
             }
             lines.append("直接铲死一人")
         }
@@ -983,11 +988,11 @@ final class GameEngine: ObservableObject {
             lines.append("回 3 血")
         }
         if skill.b(skill.drawStar3) {
-            draw(p, 1)
+            self.draw(p, 1)
             lines.append("摸一张（档案袋：三星以上）")
         }
         if skill.b(skill.cdDrive) {
-            draw(p, 1)
+            self.draw(p, 1)
             lines.append("摸了 1 张")
         }
         if skill.b(skill.clearOneNeg) {
@@ -1012,8 +1017,8 @@ final class GameEngine: ObservableObject {
         if lines.isEmpty {
             lines.append(skill.text ?? "没有额外效果")
         }
-        for l in lines { log("\(p.name)：\(l)") }
-        bump()
+        for l in lines { self.log("\(p.name)：\(l)") }
+        self.bump()
         completion()
     }
 
@@ -1024,11 +1029,11 @@ final class GameEngine: ObservableObject {
     private func aiTurn(_ p: Player) {
         guard !gameOver, p.alive, currentPlayer() === p else { return }
         if p.controlled {
-            nextTurn()
+            self.nextTurn()
             return
         }
         let enemies = players.filter { $0.alive && $0.index != p.index }
-        if enemies.isEmpty { checkWin(); return }
+        if enemies.isEmpty { self.checkWin(); return }
 
         // 仇恨对象优先，其次血最少的
         let tauntTarget = enemies.first { $0.index == p.tauntBy }
@@ -1071,8 +1076,8 @@ final class GameEngine: ObservableObject {
         }
 
         guard bestIdx >= 0, bestScore > 0 else {
-            log("\(p.name)没有能出的牌")
-            nextTurn()
+            self.log("\(p.name)没有能出的牌")
+            self.nextTurn()
             return
         }
 
@@ -1083,25 +1088,25 @@ final class GameEngine: ObservableObject {
         p.lastPlayed = card
         battleCard = card
         battleDefenseCard = nil
-        log("\(p.name)打出【\(card.name)】：\(skill.text ?? "")")
-        bump()
+        self.log("\(p.name)打出【\(card.name)】：\(skill.text ?? "")")
+        self.bump()
 
         switch skill.kind {
         case "attack":
             let target = (tauntTarget ?? enemies.min(by: { $0.hp < $1.hp }))!
-            dealAttack(attacker: p, defender: target, card: card, skill: skill) {
+            self.dealAttack(attacker: p, defender: target, card: card, skill: skill) {
                 self.finishPlay(p)
             }
         case "control":
             let target = enemies.min(by: { $0.hp < $1.hp })!
-            resolveControl(attacker: p, target: target, card: card, skill: skill) {
+            self.resolveControl(attacker: p, target: target, card: card, skill: skill) {
                 self.finishPlay(p)
             }
         case "equip":
-            applyEquip(p, card: card, skill: skill)
-            schedule(after: 0.6) { self.finishPlay(p) }
+            self.applyEquip(p, card: card, skill: skill)
+            self.schedule(after: 0.6) { self.finishPlay(p) }
         default:
-            resolveFunc(p, card: card, skill: skill) {
+            self.resolveFunc(p, card: card, skill: skill) {
                 self.finishPlay(p)
             }
         }
