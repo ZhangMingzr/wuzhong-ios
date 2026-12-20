@@ -295,6 +295,16 @@ struct SettingsScreen: View {
                         if v { SoundPlayer.shared.play("hit1") }
                     }
                 Toggle("背景音乐", isOn: $bgmOn)
+                NavigationLink(destination: CrashLogView()) {
+                    HStack {
+                        Text("崩溃日志").font(.system(size: 13)).foregroundColor(Ink.paper)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundColor(Ink.dim)
+                    }
+                    .padding(.horizontal, 10).frame(height: 34)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Ink.bg2))
+                }
+                .buttonStyle(PlainButtonStyle())
                     .foregroundColor(Ink.paper)
                     .onChange(of: bgmOn) { _ in SoundPlayer.shared.refreshBGM() }
                 Toggle("震动反馈", isOn: $vibrateOn)

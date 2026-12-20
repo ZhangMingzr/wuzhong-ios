@@ -3,6 +3,8 @@ import UIKit
 
 @main
 struct WuzhongApp: App {
+    init() { CrashLog.install() }
+
     var body: some Scene {
         WindowGroup {
             RootView()

@@ -252,25 +252,52 @@ final class TradeStore: ObservableObject {
         notice = "已发布求购：\(c.name) \(price) 币"
     }
 
-    /// 挂单/求购过一会儿自动成交（本地模拟交易行，没人跟你挂就慢慢卖掉）
+    /// 撮合：价格越贴行情越快成交；挂太高就一直挂着，求购出价越高越快买到
+    private func waitSeconds(price: Int, base: Int, buy: Bool) -> Double {
+        let ratio = Double(price) / Double(max(1, base))
+        if buy {
+            // 求购：出价高于行情立刻有人卖，低于行情要慢慢等
+            if ratio >= 1.3 { return 4 }
+            if ratio >= 1.0 { return 10 }
+            if ratio >= 0.8 { return 26 }
+            if ratio >= 0.6 { return 50 }
+            return 80
+        }
+        if ratio <= 0.8 { return 4 }
+        if ratio <= 1.0 { return 10 }
+        if ratio <= 1.3 { return 26 }
+        if ratio <= 1.8 { return 50 }
+        return 80
+    }
+
     func settle() {
         let now = Date().timeIntervalSince1970
         var coinGain = 0
         var sold: [String] = []
-        for l in listings where l.mine && now - l.createdAt > 20 {
-            coinGain += l.price
-            sold.append(l.cardId)
-            listings.removeAll { $0.id == l.id }
+        for l in listings where l.mine {
+            guard let c = CardDB.card(l.cardId) else { continue }
+            let base = CardStore.shared.price(c)
+            if now - l.createdAt > waitSeconds(price: l.price, base: base, buy: false) {
+                coinGain += l.price
+                sold.append(c.name)
+                listings.removeAll { $0.id == l.id }
+            }
         }
-        for w in wants where now - w.createdAt > 20 {
-            if CardStore.shared.remove(w.cardId) {
-                coinGain += w.price
-                wants.removeAll { $0.id == w.id }
+        for w in wants {
+            guard let c = CardDB.card(w.cardId) else { continue }
+            let base = CardStore.shared.price(c)
+            if now - w.createdAt > waitSeconds(price: w.price, base: base, buy: true) {
+                if CardStore.shared.remove(w.cardId) {
+                    coinGain += w.price
+                    sold.append(c.name)
+                    wants.removeAll { $0.id == w.id }
+                }
             }
         }
         if coinGain > 0 {
             AccountStore.shared.addCoins(coinGain)
-            notice = "挂单成交 \(sold.count) 笔，五中币 +\(coinGain)"
+            let names = sold.prefix(3).joined(separator: "、")
+            notice = "成交 \(sold.count) 笔（\(names)），五中币 +\(coinGain)"
             SoundPlayer.shared.play("dianwaimai_ok")
         }
     }
