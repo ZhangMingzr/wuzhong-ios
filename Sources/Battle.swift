@@ -127,6 +127,13 @@ struct BattleView: View {
             if p.dot > 0 { tag("红笔\(p.dot)", Color(red: 0.85, green: 0.29, blue: 0.29)) }
             if p.bonusDmg > 0 { tag("+\(p.bonusDmg)攻", Color(red: 1, green: 0.77, blue: 0.42)) }
             if p.sleep { tag("睡眠", Color(red: 0.29, green: 0.85, blue: 0.85)) }
+            if let t = p.team {
+                tag(t == "min" ? "楚" : "秦", t == "min" ? Color(red: 0.29, green: 0.85, blue: 0.45) : Color(red: 0.85, green: 0.29, blue: 0.29))
+            }
+            if p.qinKing { tag("修长城", Color(red: 0.9, green: 0.7, blue: 0.3)) }
+            if p.xiangyu { tag("项羽", Color(red: 0.95, green: 0.55, blue: 0.2)) }
+            if p.skipWall { tag("免修墙", Color(red: 0.5, green: 0.7, blue: 0.95)) }
+            if p.qinRevived { tag("已复活", Color(red: 0.6, green: 0.6, blue: 0.6)) }
         }
         .frame(height: 12)
     }
@@ -491,6 +498,16 @@ struct BattleView: View {
                 Text("第 \(engine.roundNo) 轮结束")
                     .font(.system(size: 13))
                     .foregroundColor(.white.opacity(0.6))
+                if !engine.rankList.isEmpty {
+                    VStack(spacing: 3) {
+                        Text("名次（按剩余血量）").font(.system(size: 11)).foregroundColor(.white.opacity(0.5))
+                        ForEach(Array(engine.rankList.enumerated()), id: \.offset) { i, line in
+                            Text("\(i + 1). \(line)")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(i == 0 ? Color(red: 1, green: 0.77, blue: 0.42) : .white.opacity(0.85))
+                        }
+                    }
+                }
                 HStack(spacing: 12) {
                     Button {
                         engine.restartGame()

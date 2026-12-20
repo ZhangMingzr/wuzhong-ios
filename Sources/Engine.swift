@@ -52,6 +52,10 @@ final class Player: Identifiable {
 
     var colorIndex: Int = 0
     var team: String? = nil
+    var skipWall: Bool = false      // 大秦：免被抓修长城
+    var xiangyu: Bool = false       // 大秦：项羽状态（无防御，血<3 自刎）
+    var qinKing: Bool = false       // 大秦：秦始皇（每回合抓人修长城）
+    var qinRevived: Bool = false    // 大秦：已用掉一次满血复活
 
     var id: Int { index }
 
@@ -100,6 +104,7 @@ final class GameEngine: ObservableObject {
     @Published var busy: Bool = false
     @Published var roundNo: Int = 1
     @Published var turnPlayerName: String = ""
+    @Published var rankList: [String] = []
 
     let mode: ModeKind
     private(set) var players: [Player] = []
@@ -128,11 +133,12 @@ final class GameEngine: ObservableObject {
     init(mode: ModeKind, playerCount: Int, autoStart: Bool = true) {
         self.mode = mode
         self.rng = SeededRandom(seed: UInt64(Date().timeIntervalSince1970 * 1000))
-        let count = max(2, playerCount)
+        let count = mode == .qin ? 5 : max(2, playerCount)
         let aiNames = ["钢筋甲", "蓝精灵", "小红", "烈焰鸟", "铁管生"]
         players.append(Player(index: 0, name: "你", isAI: false, colorIndex: 0))
+        let qinNames = ["农民军", "秦军", "秦始皇", "匈奴"]
         for i in 1..<count {
-            let n = aiNames[(i - 1) % aiNames.count]
+            let n = mode == .qin ? qinNames[i - 1] : aiNames[(i - 1) % aiNames.count]
             players.append(Player(index: i, name: n, isAI: true, colorIndex: i))
         }
         self.startNewGame()
@@ -153,6 +159,26 @@ final class GameEngine: ObservableObject {
         gameOver = false
         winnerName = nil
 
+        if mode == .qin {
+            for p in players {
+                switch p.index {
+                case 0: p.team = "min"; p.maxHp = 10; p.hp = 10
+                case 1: p.team = "min"; p.maxHp = 10; p.hp = 10
+                case 2: p.team = "qin"; p.maxHp = 50; p.hp = 50
+                case 3: p.team = "qin"; p.maxHp = 30; p.hp = 30; p.qinKing = true
+                default: p.team = "qin"; p.maxHp = 5; p.hp = 5
+                }
+            }
+            // 匈奴开局不在场上
+            if let h = players.last {
+                h.dead = true
+                h.hp = 0
+            }
+            players[1].name = "农民军"
+            players[2].name = "秦军"
+            players[3].name = "秦始皇"
+            players[4].name = "匈奴"
+        }
         self.log("【\(mode.title)】牌堆 \(deck.count) 张，\(players.count) 人对局")
         for p in players {
             p.hp = p.maxHp
@@ -378,6 +404,19 @@ final class GameEngine: ObservableObject {
         self.beginTurn()
     }
 
+    /// 大秦分队后按阵营找敌人；其他模式就是除自己以外的存活者
+    func foes(_ p: Player) -> [Player] {
+        players.filter { q in
+            q.alive && q.index != p.index && (p.team == nil || q.team == nil || q.team != p.team)
+        }
+    }
+
+    func allies(_ p: Player) -> [Player] {
+        players.filter { q in
+            q.alive && q.index != p.index && p.team != nil && q.team == p.team
+        }
+    }
+
     func currentPlayer() -> Player? {
         guard turnIdx >= 0 && turnIdx < players.count else { return nil }
         return players[turnIdx]
@@ -435,8 +474,56 @@ final class GameEngine: ObservableObject {
             if roundNo % 4 == 0 {
                 log("会议室的桌子该擦了")
             }
+        case .qin:
+            qinTick(p)
         default:
             break
+        }
+    }
+
+    // MARK: 大秦
+
+    private func qinTick(_ p: Player) {
+        // 匈奴：出场 3 回合 → 撤退 3 回合 → 满血回归
+        if let h = players.last, h.team == "qin" {
+            if roundNo >= 3 {
+                let phase = (roundNo - 3) % 6
+                let shouldBeOut = phase < 3
+                if shouldBeOut && h.dead {
+                    h.dead = false
+                    h.hp = h.maxHp
+                    log("匈奴杀进来了（血 \(h.maxHp)）")
+                } else if !shouldBeOut && !h.dead {
+                    h.dead = true
+                    h.hp = 0
+                    log("匈奴撤了，走了 3 回合")
+                }
+            }
+        }
+        // 秦始皇抓人修长城
+        if let king = players.first(where: { $0.qinKing && $0.alive }) {
+            let pool = players.filter { $0.team == "min" && $0.alive && !$0.skipWall }
+            if let t = pool.randomElement() {
+                t.controlled = true
+                t.ctrlTurns = max(1, t.ctrlTurns)
+                log("\(king.name)抓\(t.name)去修长城，\(t.name)这回合动不了")
+            }
+        }
+    }
+
+    private func switchToChuHan() {
+        if let peasant = players.first(where: { $0.index == 1 }) {
+            peasant.name = "项羽"
+            peasant.xiangyu = true
+            peasant.bonusDmg += 3
+            peasant.permPhysBlock = 0
+            peasant.dmgMul = 1
+            log("秦军倒了，农民军成了项羽（伤害 +3，没有防御，血低于 3 就乌江自刎）")
+        }
+        if let me = players.first {
+            me.permPhysBlock += 2
+            me.dmgMul = 1
+            log("秦军倒了，你转成防守：永久物防 +2，加成不再叠")
         }
     }
 
@@ -852,6 +939,10 @@ final class GameEngine: ObservableObject {
         }
         if let s = source { target.hate[s.index, default: 0] += dmg }
         self.log("\(target.name)受到 \(dmg) 点\(eleName(ele))伤害，剩 \(max(0, target.hp))")
+        if target.xiangyu && target.hp > 0 && target.hp < 3 {
+            target.hp = 0
+            self.log("\(target.name)血只剩一点，乌江自刎")
+        }
 
         // 竹节蛇：挨打摸一张
         if target.ondraw {
@@ -942,17 +1033,47 @@ final class GameEngine: ObservableObject {
 
     private func killPlayer(_ p: Player, by: String) {
         if !p.alive { return }
+        if mode == .qin {
+            // 秦军没死之前，楚军这边被打死一次就满血复活并变强
+            let qinAlive = players.contains { $0.team == "qin" && $0.alive && $0.index == 2 }
+            if p.team == "min" && qinAlive && !p.qinRevived && !p.xiangyu {
+                p.qinRevived = true
+                p.maxHp *= 2
+                p.hp = p.maxHp
+                p.permPhysBlock += 1
+                p.dmgMul *= 2
+                p.skipWall = true
+                self.log("\(p.name)被打死了，秦军还没倒，硬撑着满血站起来：血上限 \(p.maxHp)，永久物防 +1，伤害 ×2，抓不动去修长城了")
+                self.bump()
+                return
+            }
+        }
         p.dead = true
         p.hp = 0
         let cards = p.hand
         p.hand.removeAll()
         discard.append(contentsOf: cards)
         self.log("\(p.name)出局了（\(by)）")
+        if mode == .qin && p.index == 2 && !p.xiangyu {
+            switchToChuHan()
+        }
         self.checkWin()
     }
 
     func checkWin() {
         if gameOver { return }
+        if mode == .qin {
+            let qinAlive = players.filter { $0.team == "qin" && $0.alive }
+            let minAlive = players.filter { $0.team == "min" && $0.alive }
+            if qinAlive.isEmpty || minAlive.isEmpty {
+                gameOver = true
+                winnerName = qinAlive.isEmpty ? "楚" : "秦"
+                rankList = players.sorted { $0.hp > $1.hp }.map { "\($0.name) \(max(0, $0.hp)) 血" }
+                self.log(qinAlive.isEmpty ? "秦军全灭了，楚这边赢" : "楚这边全灭了，秦赢")
+                self.bump()
+                return
+            }
+        }
         let alive = players.filter { $0.alive }
         if alive.count <= 1 {
             gameOver = true
@@ -1063,7 +1184,7 @@ final class GameEngine: ObservableObject {
             lines.append("每 \(t) 回合自动摸 \(c) 张")
         }
         if skill.b(skill.infectAll) {
-            for t in players where t.alive && t.index != p.index {
+            for t in foes(p) {
                 t.virus += 1
             }
             lines.append("除自己外所有人感染新冠")
@@ -1073,21 +1194,21 @@ final class GameEngine: ObservableObject {
             lines.append("\(n) 回合免疫魔法")
         }
         if skill.b(skill.taunt) {
-            for t in players where t.alive && t.index != p.index {
+            for t in foes(p) {
                 t.tauntBy = p.index
             }
             lines.append("其他人下次只能打自己")
         }
         if skill.b(skill.killDirect) {
-            let others = players.filter { $0.alive && $0.index != p.index }
+            let others = foes(p)
             if let t = others.min(by: { $0.hp < $1.hp }) {
                 self.log("铲车直接铲向\(t.name)，挡不住！")
                 self.killPlayer(t, by: "铲车")
             }
             lines.append("直接铲死一人")
         }
-        if skill.b(skill.stealCard) && !players.filter({ $0.alive && $0.index != p.index }).isEmpty {
-            let others = players.filter { $0.alive && $0.index != p.index }
+        if skill.b(skill.stealCard) && !foes(p).isEmpty {
+            let others = foes(p)
             if let t = others.randomElement(), !t.hand.isEmpty {
                 let i = Int.random(in: 0..<t.hand.count)
                 let c = t.hand.remove(at: i)
@@ -1105,7 +1226,7 @@ final class GameEngine: ObservableObject {
             }
         }
         if let n = skill.forceDiscard, n > 0 {
-            let others = players.filter { $0.alive && $0.index != p.index }
+            let others = foes(p)
             if let t = others.randomElement() {
                 for _ in 0..<n where !t.hand.isEmpty {
                     let i = Int.random(in: 0..<t.hand.count)
@@ -1184,12 +1305,12 @@ final class GameEngine: ObservableObject {
                let s = c.skillList.filter({ $0.kind != "def" }).randomElement() {
                 log("\(p.name)复制了\(t.name)的【\(c.name)】：\(s.text ?? "")")
                 if s.kind == "attack" {
-                    if let target = players.filter({ $0.alive && $0.index != p.index }).randomElement() {
+                    if let target = foes(p).randomElement() {
                         let d = baseDamage(attacker: p, defender: target, skill: s)
                         _ = applyDamage(target: target, source: p, rawDmg: d, ele: s.ele ?? "phys", isAOE: false)
                     }
                 } else if s.kind == "control" {
-                    if let target = players.filter({ $0.alive && $0.index != p.index }).randomElement() {
+                    if let target = foes(p).randomElement() {
                         applyControl(attacker: p, target: target, turns: max(1, s.ctrlTurns ?? 1))
                     }
                 } else {
@@ -1234,7 +1355,7 @@ final class GameEngine: ObservableObject {
             self.nextTurn()
             return
         }
-        let enemies = players.filter { $0.alive && $0.index != p.index }
+        let enemies = foes(p)
         if enemies.isEmpty { self.checkWin(); return }
 
         // 仇恨对象优先，其次血最少的
