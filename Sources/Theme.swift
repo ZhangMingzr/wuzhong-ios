@@ -82,7 +82,7 @@ struct CardTile: View {
 
     private var image: Image {
         let name = CardDB.assetName(card.id)
-        if let ui = UIImage(named: name) {
+        if let ui = Art.ui(name) {
             return Image(uiImage: ui)
         }
         return Image(systemName: "square.dashed")

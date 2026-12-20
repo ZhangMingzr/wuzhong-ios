@@ -32,130 +32,289 @@ struct RootView: View {
     }
 }
 
-// MARK: - 主菜单（横屏图标格）
+// MARK: - 主菜单（照安卓：铺满底图 + 左上标题/活动/实验室 + 右上玩家条 + 左列功能 + 底部模式条 + 右下开始对战）
 
 struct MenuView: View {
     @ObservedObject var account = AccountStore.shared
+    @ObservedObject var rank = RankStore.shared
+    @AppStorage("menu_mode") private var modeRaw: Int = 0
+    @State private var showActivity = false
+
+    private let modes: [ModeKind] = [.classic, .cold, .field, .volley, .chaos, .qin, .river, .sanguo, .meeting]
+    private var mode: ModeKind { ModeKind(rawValue: modeRaw) ?? .classic }
 
     var body: some View {
         ZStack {
             background
-            HStack(spacing: 0) {
-                // 左：标题 + 账号
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("五中装备牌")
-                        .font(.system(size: 34, weight: .heavy))
-                        .foregroundColor(Ink.paper)
-                        .shadow(color: .black.opacity(0.7), radius: 6, y: 3)
-                    Text("iPhone 原生版 v1.0")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(Ink.gold)
-                        .tracking(2)
-
-                    HStack(spacing: 8) {
-                        Circle().fill(avatarColors[account.current.avatar % avatarColors.count])
-                            .frame(width: 34, height: 34)
-                            .overlay(Text(String(account.current.name.prefix(1)))
-                                        .font(.system(size: 15, weight: .bold))
-                                        .foregroundColor(.white))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(account.current.name)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(Ink.paper)
-                            Text("五中币 \(account.current.coins)")
-                                .font(.system(size: 11))
-                                .foregroundColor(Ink.gold)
+            GeometryReader { geo in
+                ZStack(alignment: .topLeading) {
+                    // 左上：logo + 标题 + 活动 + 实验室
+                    HStack(spacing: 9) {
+                        if let ui = Art.ui("wz_badge") {
+                            Image(uiImage: ui).resizable().scaledToFit().frame(width: 28, height: 28)
                         }
+                        Text("五中装备牌")
+                            .font(.system(size: 21, weight: .heavy))
+                            .foregroundColor(Ink.paper)
+                            .shadow(color: .black.opacity(0.8), radius: 6, y: 2)
+                        Button { showActivity = true } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "gift.fill").font(.system(size: 11))
+                                Text("活动").font(.system(size: 12, weight: .bold))
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 9).frame(height: 28)
+                            .background(Capsule().fill(LinearGradient(colors: [Color(red: 1, green: 0.6, blue: 0.24),
+                                                                              Color(red: 0.91, green: 0.27, blue: 0.38)],
+                                                                     startPoint: .top, endPoint: .bottom)))
+                            .overlay(Capsule().stroke(Color.white.opacity(0.8), lineWidth: 1))
+                        }
+                        .padding(.leading, 3)
+                        NavigationLink(destination: LabView()) {
+                            HStack(spacing: 4) {
+                                Text("⚗").font(.system(size: 13))
+                                Text("实验室").font(.system(size: 12, weight: .bold))
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 10).frame(height: 28)
+                            .background(Capsule().fill(LinearGradient(colors: [Color(red: 0.61, green: 0.42, blue: 1),
+                                                                              Color(red: 0.36, green: 0.18, blue: 0.66)],
+                                                                     startPoint: .top, endPoint: .bottom)))
+                            .overlay(Capsule().stroke(Color.white.opacity(0.8), lineWidth: 1))
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
-                    .padding(.top, 6)
+                    .padding(.leading, 22).padding(.top, 14)
 
-                    Spacer()
+                    // 右上玩家条
+                    HStack(spacing: 0) {
+                        NavigationLink(destination: AccountView()) {
+                            HStack(spacing: 0) {
+                                Circle()
+                                    .fill(avatarColors[account.current.avatar % avatarColors.count])
+                                    .frame(width: 30, height: 30)
+                                    .overlay(Text(String(account.current.name.prefix(1)))
+                                                .font(.system(size: 13, weight: .bold)).foregroundColor(.white))
+                                    .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 1))
+                                Text(RankStore.shorts[rank.tier])
+                                    .font(.system(size: 10))
+                                    .foregroundColor(Ink.gold)
+                                    .padding(.horizontal, 7).padding(.vertical, 2)
+                                    .background(Capsule().fill(Ink.gold.opacity(0.16)))
+                                    .padding(.leading, 7)
+                                Text(account.current.name)
+                                    .font(.system(size: 13))
+                                    .foregroundColor(Ink.paper)
+                                    .padding(.leading, 8)
+                                Image(systemName: "circle.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(Color(red: 1, green: 0.81, blue: 0.42))
+                                    .padding(.leading, 12)
+                                Text("\(account.current.coins)")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(Color(red: 1, green: 0.81, blue: 0.42))
+                                    .padding(.leading, 4)
+                            }
+                            .padding(.leading, 7).padding(.trailing, 14).padding(.vertical, 5)
+                            .background(Capsule().fill(Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.55)))
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topTrailing)
+                    .padding(.trailing, 20).padding(.top, 12)
 
-                    Text("牌库 \(CardDB.count) 张")
-                        .font(.system(size: 11))
-                        .foregroundColor(Ink.paper.opacity(0.5))
-                }
-                .padding(.leading, 34)
-                .padding(.vertical, 26)
-                .frame(width: 250, alignment: .leading)
+                    // 左列功能
+                    VStack(spacing: 6) {
+                        NavigationLink(destination: ModeStartView(mode: mode, training: true)) { menuRow("figure.walk", "训练场", nil) }
+                            .buttonStyle(PlainButtonStyle())
+                        NavigationLink(destination: NetMenuView()) { menuRow("person.2.fill", "联机对战", nil) }
+                            .buttonStyle(PlainButtonStyle())
+                        NavigationLink(destination: MarketView()) { menuRow("shippingbox.fill", "市场", "交易行 · 挂单") }
+                            .buttonStyle(PlainButtonStyle())
+                        NavigationLink(destination: GalleryView()) { menuRow("square.grid.2x2.fill", "图鉴", "全部牌 · 技能说明") }
+                            .buttonStyle(PlainButtonStyle())
+                        NavigationLink(destination: SettingsScreen()) { menuRow("gearshape.fill", "设置", nil) }
+                            .buttonStyle(PlainButtonStyle())
+                    }
+                    .frame(width: 206)
+                    .padding(.leading, 22).padding(.top, 84)
 
-                // 右：功能格
-                let items = menuItems
-                VStack(spacing: 8) {
-                    ForEach(0..<4, id: \.self) { row in
-                        HStack(spacing: 10) {
-                            ForEach(0..<4, id: \.self) { col in
-                                let i = row * 4 + col
-                                if i < items.count {
-                                    NavigationLink(destination: items[i].dest) {
-                                        menuCell(items[i].title, items[i].icon)
+                    // 次要入口（排位/兑换码/好友/备份/关于）
+                    HStack(spacing: 6) {
+                        NavigationLink(destination: RankView()) { miniChip("排位") }.buttonStyle(PlainButtonStyle())
+                        NavigationLink(destination: RedeemView()) { miniChip("兑换码") }.buttonStyle(PlainButtonStyle())
+                        NavigationLink(destination: FriendsView()) { miniChip("好友") }.buttonStyle(PlainButtonStyle())
+                        NavigationLink(destination: AccountBackupView()) { miniChip("备份") }.buttonStyle(PlainButtonStyle())
+                        NavigationLink(destination: AboutView()) { miniChip("关于") }.buttonStyle(PlainButtonStyle())
+                    }
+                    .padding(.leading, 22)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 78)
+
+                    // 底部模式条
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 7) {
+                            ForEach(modes, id: \.self) { m in
+                                Button { modeRaw = m.rawValue } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: modeIcon(m)).font(.system(size: 11))
+                                        Text(modeShort(m)).font(.system(size: 10.5))
+                                            .lineLimit(1)
                                     }
-                                    .buttonStyle(PlainButtonStyle())
+                                    .foregroundColor(m == mode ? .white : Ink.paper.opacity(0.62))
+                                    .padding(.horizontal, 9)
+                                    .frame(height: 34)
+                                    .background(
+                                        Capsule().fill(m == mode ? Ink.gold.opacity(0.9) : Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.7))
+                                    )
+                                    .overlay(Capsule().stroke(m == mode ? Ink.gold : Color.white.opacity(0.12), lineWidth: 1))
                                 }
+                                .buttonStyle(PlainButtonStyle())
                             }
                         }
                     }
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.leading, 20)
+                    .padding(.trailing, 190)
+                    .padding(.bottom, 30)
+
+                    // 右下：开始对战 + ?
+                    VStack(alignment: .trailing, spacing: 8) {
+                        Text("v1.0")
+                            .font(.system(size: 9))
+                            .foregroundColor(Ink.paper.opacity(0.6))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 8) {
+                            Button { } label: {
+                                Text("?")
+                                    .font(.system(size: 17, weight: .bold))
+                                    .foregroundColor(Ink.paper)
+                                    .frame(width: 40, height: 40)
+                                    .background(Circle().fill(Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.7)))
+                                    .overlay(Circle().stroke(Color(red: 0.66, green: 0.78, blue: 0.9).opacity(0.55), lineWidth: 2))
+                            }
+                            NavigationLink(destination: ModeStartView(mode: mode)) {
+                                VStack(spacing: 0) {
+                                    HStack(spacing: 6) {
+                                        Text("›").font(.system(size: 20, weight: .bold))
+                                        Text("开始对战").font(.system(size: 18, weight: .heavy))
+                                    }
+                                    Text("START").font(.system(size: 8)).tracking(1)
+                                }
+                                .foregroundColor(Color(red: 0.13, green: 0.06, blue: 0))
+                                .frame(width: 158, height: 56)
+                                .background(RoundedRectangle(cornerRadius: 10)
+                                    .fill(LinearGradient(colors: [Color(red: 1, green: 0.61, blue: 0.24),
+                                                                  Color(red: 0.91, green: 0.35, blue: 0.03)],
+                                                         startPoint: .top, endPoint: .bottom)))
+                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(red: 1, green: 0.8, blue: 0.59), lineWidth: 1))
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                    .padding(.trailing, 22).padding(.bottom, 28)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
                 }
-                .padding(.trailing, 26)
-                .frame(maxWidth: .infinity)
             }
         }
         .navigationBarHidden(true)
+        .sheet(isPresented: $showActivity) { activityGiftSheet }
         .onAppear { _ = LabStore.shared; SoundPlayer.shared.startBGM() }
     }
 
-    private struct MenuItem {
-        var title: String
-        var icon: String
-        var dest: AnyView
-    }
-
-    private var menuItems: [MenuItem] {
-        [
-            MenuItem(title: "开始对局", icon: "gamecontroller.fill", dest: AnyView(ModeListView())),
-            MenuItem(title: "训练场", icon: "figure.walk", dest: AnyView(TrainingView())),
-            MenuItem(title: "继续上局", icon: "arrow.clockwise.circle.fill", dest: AnyView(ResumeEntryView())),
-            MenuItem(title: "联机对战", icon: "wifi", dest: AnyView(NetMenuView())),
-            MenuItem(title: "市场仓库", icon: "cart.fill", dest: AnyView(MarketView())),
-            MenuItem(title: "卡牌图鉴", icon: "square.grid.2x2.fill", dest: AnyView(GalleryView())),
-            MenuItem(title: "实验室", icon: "testtube.2", dest: AnyView(LabView())),
-            MenuItem(title: "排位", icon: "chart.bar.fill", dest: AnyView(RankView())),
-            MenuItem(title: "兑换码", icon: "ticket.fill", dest: AnyView(RedeemView())),
-            MenuItem(title: "好友", icon: "person.2.fill", dest: AnyView(FriendsView())),
-            MenuItem(title: "备份", icon: "externaldrive.fill", dest: AnyView(AccountBackupView())),
-            MenuItem(title: "账号", icon: "person.crop.circle.fill", dest: AnyView(AccountView())),
-            MenuItem(title: "设置", icon: "gearshape.fill", dest: AnyView(SettingsScreen())),
-            MenuItem(title: "关于", icon: "info.circle.fill", dest: AnyView(AboutView()))
-        ]
-    }
-
-    private func menuCell(_ title: String, _ icon: String) -> some View {
-        VStack(spacing: 8) {
+    private func menuRow(_ icon: String, _ title: String, _ sub: String?) -> some View {
+        HStack(spacing: 9) {
             Image(systemName: icon)
-                .font(.system(size: 21))
+                .font(.system(size: 15))
                 .foregroundColor(Ink.gold)
-            Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(Ink.paper)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.system(size: 14, weight: .bold)).foregroundColor(Ink.paper)
+                if let sub = sub {
+                    Text(sub).font(.system(size: 9)).foregroundColor(Ink.dim)
+                }
+            }
+            Spacer()
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 62)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.white.opacity(0.06))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Ink.gold.opacity(0.3), lineWidth: 1)
-        )
+        .padding(.horizontal, 12)
+        .frame(height: 48)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.72)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.1), lineWidth: 1))
+    }
+
+    private func miniChip(_ t: String) -> some View {
+        Text(t)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundColor(Ink.paper.opacity(0.68))
+            .padding(.horizontal, 9).frame(height: 24)
+            .background(Capsule().fill(Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.66)))
+            .overlay(Capsule().stroke(Color.white.opacity(0.1), lineWidth: 1))
+    }
+
+    private func modeIcon(_ m: ModeKind) -> String {
+        switch m {
+        case .classic: return "flag.fill"
+        case .cold: return "snowflake"
+        case .field: return "leaf.fill"
+        case .volley: return "volleyball.fill"
+        case .chaos: return "flame.fill"
+        case .qin: return "crown.fill"
+        case .river: return "drop.fill"
+        case .sanguo: return "shield.lefthalf.filled"
+        case .meeting: return "person.3.fill"
+        }
+    }
+
+    private func modeShort(_ m: ModeKind) -> String {
+        switch m {
+        case .classic: return "经典"
+        case .cold: return "极寒"
+        case .field: return "操场"
+        case .volley: return "排球"
+        case .chaos: return "狂轰"
+        case .qin: return "大秦"
+        case .river: return "河流"
+        case .sanguo: return "三国"
+        case .meeting: return "会议室"
+        }
+    }
+
+    private var activityGiftSheet: some View {
+        VStack(spacing: 12) {
+            Text("活动 · 新号注册福利").font(.system(size: 18, weight: .heavy)).foregroundColor(Ink.paper)
+            Text("领 2000 五中币，直接进当前账号。")
+                .font(.system(size: 12)).foregroundColor(Ink.dim)
+            Button {
+                account.addCoins(2000)
+                showActivity = false
+            } label: {
+                Text("领取").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                    .frame(width: 220, height: 42)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [Color(red: 1, green: 0.6, blue: 0.24),
+                                                                                             Color(red: 0.91, green: 0.27, blue: 0.38)],
+                                                                         startPoint: .top, endPoint: .bottom)))
+            }
+            Button { showActivity = false } label: {
+                Text("关闭").font(.system(size: 12)).foregroundColor(Ink.dim)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Ink.bg.ignoresSafeArea())
     }
 
     private var background: some View {
         ZStack {
-            Ink.bg
-            if let ui = UIImage(named: "menu_bg_classic") {
-                Image(uiImage: ui).resizable().scaledToFill().opacity(0.5).ignoresSafeArea()
+            Color(red: 0.02, green: 0.027, blue: 0.043)
+            if let ui = Art.ui("menu_bg_classic") {
+                Image(uiImage: ui).resizable().scaledToFill()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             }
+            LinearGradient(colors: [Color.black.opacity(0.7), .clear],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 150).frame(maxHeight: .infinity, alignment: .top)
+            LinearGradient(colors: [Color.black.opacity(0.8), .clear],
+                           startPoint: .bottom, endPoint: .top)
+                .frame(height: 170).frame(maxHeight: .infinity, alignment: .bottom)
         }
         .ignoresSafeArea()
     }
@@ -281,6 +440,7 @@ func modeNote(_ m: ModeKind) -> String {
 // 选人数 → 开打
 struct ModeStartView: View {
     var mode: ModeKind
+    var training: Bool = false
     @State private var count: Int = 4
     @State private var go: Bool = false
     @State private var engine: GameEngine? = nil
@@ -317,7 +477,7 @@ struct ModeStartView: View {
             .padding(.top, 6)
 
             Button {
-                engine = GameEngine(mode: mode, playerCount: count)
+                engine = GameEngine(mode: mode, playerCount: training ? max(mode.minPlayers, 6) : count, training: training)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { go = true }
             } label: {
                 Text("开始对局")

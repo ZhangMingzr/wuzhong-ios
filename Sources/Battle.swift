@@ -11,6 +11,8 @@ struct BattleView: View {
     @State private var targetPickCard: Card? = nil
     @State private var targetSkillIndex: Int = -1
     @State private var showQuitConfirm = false
+    @State private var showPause = false
+    @State private var showWarehouse = false
     @AppStorage("strong_fx") private var strongFx: Bool = false
     @AppStorage("card_anim") private var cardAnim: Bool = false
     @State private var shakeX: CGFloat = 0
@@ -27,20 +29,16 @@ struct BattleView: View {
     var body: some View {
         ZStack {
             background
-            VStack(spacing: 4) {
+            VStack(spacing: 2) {
                 opponentRow
-                HStack(alignment: .top, spacing: 8) {
-                    battleZone
-                    logBox.frame(width: 330)
-                }
-                .frame(maxHeight: .infinity)
-                myPanel
-                handRow
+                battleZone
+                    .frame(maxHeight: .infinity)
                 bottomBar
+                handRow
             }
             .padding(.horizontal, 8)
-            .padding(.top, 6)
-            .padding(.bottom, 4)
+            .padding(.top, 4)
+            .padding(.bottom, 2)
             .offset(x: shakeX)
 
             Color(red: 0.85, green: 0.2, blue: 0.15).opacity(flash).ignoresSafeArea().allowsHitTesting(false)
@@ -121,12 +119,22 @@ struct BattleView: View {
 
     private var background: some View {
         ZStack {
-            Color(red: 0.027, green: 0.043, blue: 0.071).ignoresSafeArea()
-            if let ui = UIImage(named: bgAsset) {
+            Color(red: 0.059, green: 0.059, blue: 0.102).ignoresSafeArea()
+            if let ui = Art.ui(bgAsset) {
                 Image(uiImage: ui).resizable().scaledToFill()
-                    .opacity(0.16).ignoresSafeArea()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
             }
+            LinearGradient(colors: [Color.black.opacity(0.78), .clear],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 130)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            LinearGradient(colors: [Color.black.opacity(0.88), .clear],
+                           startPoint: .bottom, endPoint: .top)
+                .frame(height: 180)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
+        .ignoresSafeArea()
     }
 
     private var bgAsset: String {
@@ -147,14 +155,15 @@ struct BattleView: View {
 
     private var opponentRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 ForEach(engine.players.filter { $0.index != 0 }) { p in
                     opponentCell(p)
                 }
+                opponentCell(engine.players[0])
             }
             .padding(.vertical, 2)
         }
-        .frame(height: 56)
+        .frame(height: 60)
     }
 
     private func opponentCell(_ p: Player) -> some View {
@@ -237,53 +246,52 @@ struct BattleView: View {
     // MARK: 战场
 
     private var battleZone: some View {
-        VStack(spacing: 4) {
-            HStack {
-                Text("— 战场 —")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.white.opacity(0.45))
-                Spacer()
-                Text("第 \(engine.roundNo) 轮 · \(engine.turnPlayerName)")
-                    .font(.system(size: 10))
-                    .foregroundColor(.white.opacity(0.4))
-            }
-
-            ZStack {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(red: 0.043, green: 0.078, blue: 0.12).opacity(0.85))
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
-
-                if let c = engine.battleCard {
-                    HStack(spacing: 10) {
-                        CardFace(card: c, width: 74)
+        VStack(spacing: 3) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    if let c = engine.battleCard {
+                        CardFace(card: c, width: 82)
                             .offset(y: cardSlide)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(c.name)
-                                .font(.system(size: 14, weight: .bold))
+                                .font(.system(size: 13, weight: .bold))
                                 .foregroundColor(Color(red: 0.918, green: 0.949, blue: 1))
                             Text(c.skillList.first?.text ?? "")
-                                .font(.system(size: 11))
-                                .foregroundColor(.white.opacity(0.7))
+                                .font(.system(size: 10))
+                                .foregroundColor(.white.opacity(0.75))
+                                .frame(maxWidth: 260, alignment: .leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        Spacer()
                         if let d = engine.battleDefenseCard {
-                            CardFace(card: d, width: 56)
+                            CardFace(card: d, width: 62)
                         }
+                    } else {
+                        Text(engine.myTurn ? "轮到你了，点下面的牌出" : "等待 \(engine.turnPlayerName) 行动…")
+                            .font(.system(size: 12))
+                            .foregroundColor(.white.opacity(0.6))
                     }
-                    .padding(8)
-                } else {
-                    Text(engine.myTurn ? "轮到你了，点下面的牌出" : "等待 \(engine.turnPlayerName) 行动…")
-                        .font(.system(size: 12))
-                        .foregroundColor(.white.opacity(0.55))
                 }
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity)
             }
             .frame(maxHeight: .infinity)
 
+            HStack(spacing: 6) {
+                Text("— 战场 —")
+                    .font(.system(size: 8))
+                    .foregroundColor(.white.opacity(0.35))
+                Spacer()
+                Text("第 \(engine.roundNo) 轮 · \(engine.turnPlayerName)")
+                    .font(.system(size: 9))
+                    .foregroundColor(.white.opacity(0.4))
+            }
+            .padding(.horizontal, 4)
+
             logBox
+                .frame(height: 46)
         }
     }
+
 
     private var logBox: some View {
         ScrollViewReader { proxy in
@@ -369,68 +377,116 @@ struct BattleView: View {
 
     private var handRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 ForEach(Array(engine.me.hand.enumerated()), id: \.offset) { idx, card in
                     Button {
                         tapCard(index: idx, card: card)
                     } label: {
-                        CardFace(card: card, width: 62)
+                        CardFace(card: card, width: 66)
                             .opacity(engine.myTurn ? 1 : 0.55)
                     }
                     .buttonStyle(PlainButtonStyle())
                 }
             }
+            .padding(.horizontal, 6)
             .padding(.vertical, 4)
         }
-        .frame(height: 96)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color.black.opacity(0.35))
-        )
+        .frame(height: 128)
     }
 
-    // MARK: 底部按钮
+    // MARK: 底部按钮（照安卓：右下角一排小键 不出 / 仓库 / 暂停）
 
     private var bottomBar: some View {
-        HStack(spacing: 10) {
-            Button {
-                showQuitConfirm = true
-            } label: {
-                Text("退出")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.75))
-                    .frame(width: 64, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.08)))
+        HStack(spacing: 6) {
+            Spacer()
+            smallButton("不出(ESC)") { engine.passTurn() }
+                .disabled(!engine.myTurn)
+                .opacity(engine.myTurn ? 1 : 0.5)
+            if !engine.training {
+                smallButton("仓库(Q)") { showWarehouse = true }
             }
-
-            Button {
-                engine.passTurn()
-            } label: {
-                Text("不出")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(engine.myTurn ? Color(red: 0.94, green: 0.48, blue: 0.09) : Color.gray.opacity(0.4))
-                    )
-            }
-            .disabled(!engine.myTurn)
-
-            Text("手牌 \(engine.me.hand.count)")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white.opacity(0.6))
-                .frame(width: 64, height: 40)
+            smallButton("暂停(P)") { showPause = true }
         }
-        .alert(isPresented: $showQuitConfirm) {
-            Alert(title: Text("退出这局？"), message: Text("进度不会保存"),
-                  primaryButton: .destructive(Text("退出")) { presentation.wrappedValue.dismiss() },
-                  secondaryButton: .cancel(Text("继续打")))
-        }
+        .frame(height: 30)
+        .sheet(isPresented: $showPause) { pauseSheet }
+        .sheet(isPresented: $showWarehouse) { warehouseSheet }
     }
 
-    // MARK: 出牌交互
+    private func smallButton(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: 7).fill(Color(red: 0.08, green: 0.1, blue: 0.14).opacity(0.85)))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.16), lineWidth: 1))
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private var pauseSheet: some View {
+        VStack(spacing: 12) {
+            Text("暂停").font(.system(size: 20, weight: .heavy)).foregroundColor(Ink.paper)
+            Text("第 \(engine.roundNo) 轮 · \(engine.turnPlayerName)").font(.system(size: 11)).foregroundColor(Ink.dim)
+            Button { showPause = false } label: {
+                Text("继续打").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                    .frame(width: 240, height: 42)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color(red: 0.94, green: 0.48, blue: 0.09)))
+            }
+            Button { showPause = false; presentation.wrappedValue.dismiss() } label: {
+                Text("退出这局").font(.system(size: 14, weight: .semibold)).foregroundColor(Ink.paper)
+                    .frame(width: 240, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.1)))
+            }
+            Button { showPause = false; _ = GameEngine.savedGame } label: {
+                Text("存档并退出").font(.system(size: 13)).foregroundColor(Ink.dim)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Ink.bg.ignoresSafeArea())
+    }
+
+    private var warehouseSheet: some View {
+        VStack(spacing: 8) {
+            Text("仓库（取牌进手）").font(.system(size: 17, weight: .heavy)).foregroundColor(Ink.paper)
+                .padding(.top, 8)
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 8)], spacing: 8) {
+                    ForEach(CardStore.shared.owned) { o in
+                        if let c = CardDB.card(o.id) {
+                            Button {
+                                takeFromBag(c)
+                            } label: {
+                                VStack(spacing: 2) {
+                                    CardFace(card: c, width: 70, compact: true)
+                                    Text("×\(o.count)").font(.system(size: 9)).foregroundColor(Ink.dim)
+                                }
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                }
+                .padding(10)
+            }
+            if CardStore.shared.owned.isEmpty {
+                Text("仓库里还没有牌，先去市场买牌或打完一局带牌回来。")
+                    .font(.system(size: 11)).foregroundColor(Ink.dim)
+            }
+            Button { showWarehouse = false } label: {
+                Text("关闭").font(.system(size: 13)).foregroundColor(Ink.dim).padding(.bottom, 10)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Ink.bg.ignoresSafeArea())
+    }
+
+    private func takeFromBag(_ c: Card) {
+        guard CardStore.shared.remove(c.id) else { return }
+        engine.players[0].hand.append(c)
+        engine.log("从仓库取出【\(c.name)】")
+    }
+
 
     private func tapCard(index: Int, card: Card) {
         guard engine.myTurn, !engine.gameOver else { return }
@@ -643,7 +699,7 @@ struct CardFace: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
-                if let ui = UIImage(named: CardDB.assetName(card.id)) {
+                if let ui = Art.ui(CardDB.assetName(card.id)) {
                     Image(uiImage: ui)
                         .resizable()
                         .scaledToFill()

@@ -135,7 +135,7 @@ struct CardDetailView: View {
 
     private var content: Image {
         let name = CardDB.assetName(card.id)
-        if let ui = UIImage(named: name) { return Image(uiImage: ui) }
+        if let ui = Art.ui(name) { return Image(uiImage: ui) }
         return Image(systemName: "square.dashed")
     }
 

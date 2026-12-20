@@ -30,7 +30,7 @@ struct SplashView: View {
 
     private var badge: some View {
         Group {
-            if let ui = UIImage(named: "wz_badge") {
+            if let ui = Art.ui("wz_badge") {
                 Image(uiImage: ui).resizable().scaledToFit()
             } else {
                 RoundedRectangle(cornerRadius: 24).fill(Ink.bg2)
@@ -94,7 +94,7 @@ struct WelcomeView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            if let ui = UIImage(named: "wz_badge") {
+            if let ui = Art.ui("wz_badge") {
                 Image(uiImage: ui).resizable().scaledToFit().frame(width: 44, height: 44)
             }
             VStack(alignment: .leading, spacing: 1) {
