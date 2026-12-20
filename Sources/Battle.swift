@@ -16,6 +16,13 @@ struct BattleView: View {
     @State private var shakeX: CGFloat = 0
     @State private var flash: Double = 0
     @State private var cardSlide: CGFloat = 0
+    @State private var popValue: Int = 0
+    @State private var popOpacity: Double = 0
+    @State private var popScale: CGFloat = 1
+    @State private var slashW: CGFloat = 0
+    @State private var slashOpacity: Double = 0
+    @State private var flyY: CGFloat = 150
+    @State private var flyOpacity: Double = 0
 
     var body: some View {
         ZStack {
@@ -38,9 +45,50 @@ struct BattleView: View {
 
             Color(red: 0.85, green: 0.2, blue: 0.15).opacity(flash).ignoresSafeArea().allowsHitTesting(false)
 
+            // 伤害飘字
+            Text("-\(popValue)")
+                .font(.system(size: 36, weight: .heavy, design: .rounded))
+                .foregroundColor(Color(red: 1, green: 0.3, blue: 0.25))
+                .shadow(color: .black.opacity(0.8), radius: 3, y: 2)
+                .scaleEffect(popScale)
+                .opacity(popOpacity)
+                .offset(y: -30)
+                .allowsHitTesting(false)
+
+            // 挥砍白光
+            Capsule()
+                .fill(LinearGradient(colors: [.white.opacity(0), .white, .white.opacity(0)],
+                                     startPoint: .leading, endPoint: .trailing))
+                .frame(width: slashW, height: 5)
+                .rotationEffect(.degrees(-16))
+                .opacity(slashOpacity)
+                .allowsHitTesting(false)
+
+            // 攻击牌飞向目标
+            if flyOpacity > 0, let c = engine.battleCard {
+                CardFace(card: c, width: 58)
+                    .rotationEffect(.degrees(-8))
+                    .offset(y: flyY)
+                    .opacity(flyOpacity)
+                    .allowsHitTesting(false)
+            }
+
             if engine.gameOver { gameOverLayer }
         }
+        .onChange(of: engine.attackTick) { _ in
+            slashW = 40
+            slashOpacity = 0.9
+            withAnimation(.easeOut(duration: 0.26)) { slashW = 320; slashOpacity = 0 }
+            flyY = 150
+            flyOpacity = 1
+            withAnimation(.easeIn(duration: 0.3)) { flyY = -110; flyOpacity = 0 }
+        }
         .onChange(of: engine.hitFlash) { dmg in
+            popValue = dmg
+            popOpacity = 1
+            popScale = 1.35
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { popScale = 1 }
+            withAnimation(.easeOut(duration: 0.75)) { popOpacity = 0 }
             guard strongFx else { return }
             flash = min(0.38, 0.12 + Double(dmg) * 0.05)
             withAnimation(.linear(duration: 0.05)) { shakeX = dmg >= 3 ? 10 : 6 }

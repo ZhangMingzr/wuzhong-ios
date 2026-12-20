@@ -106,6 +106,10 @@ final class GameEngine: ObservableObject {
     @Published var turnPlayerName: String = ""
     @Published var rankList: [String] = []
     @Published var hitFlash: Int = 0
+    @Published var hitTarget: Int = -1
+    @Published var hitValue: Int = 0
+    @Published var attackTick: Int = 0
+    @Published var attackTarget: Int = -1
 
     let mode: ModeKind
     private(set) var players: [Player] = []
@@ -703,6 +707,8 @@ final class GameEngine: ObservableObject {
     }
 
     private func dealAttack(attacker: Player, defender: Player, card: Card, skill: Skill, completion: @escaping () -> Void) {
+        attackTarget = defender.index
+        attackTick += 1
         var dmg = self.baseDamage(attacker: attacker, defender: defender, skill: skill)
         let ele = skill.ele ?? "phys"
         let isTrue = skill.b(skill.trueDmg)
@@ -992,6 +998,8 @@ final class GameEngine: ObservableObject {
 
         target.hp = max(0, target.hp - dmg)
         hitFlash = dmg
+        hitTarget = target.index
+        hitValue = dmg
         SoundPlayer.shared.play(dmg >= 3 ? "hit2" : "hit1")
         if UserDefaults.standard.object(forKey: "vibrate_on") as? Bool ?? true {
             UIImpactFeedbackGenerator(style: dmg >= 3 ? .heavy : .light).impactOccurred()
