@@ -245,6 +245,8 @@ struct LabCard: Codable, Identifiable {
     var value: Int
     var ele: String       // phys / magic / true
     var desc: String
+    /// 自定义效果开关（照安卓实验室：半血 / 真伤 / 打全场 / 多段 / 弃手牌 / 附控 / 防御保留 …）
+    var flags: [String: Bool]? = nil
 }
 
 // 实验室「规则包」：自定义玩法模式的参数（照安卓实验室的玩法规则模组）
@@ -257,6 +259,18 @@ struct LabPack: Codable, Identifiable, Equatable {
     var visible: Bool = false
     var bgAsset: String = ""
     var bgmName: String = ""
+    // 照安卓实验室玩法模组的进阶规则
+    var drawPerTurn: Int? = nil      // 每回合多摸几张
+    var suddenRound: Int? = nil      // 第几回合起突然死亡
+    var suddenHp: Int? = nil         // 突然死亡每回合掉多少
+    var startPhys: Int? = nil        // 开局自带物理防御
+    var dmgBonus: Int? = nil         // 玩家出牌伤害加成
+    var aiLevel: Int? = nil          // 本模式 AI 难度 0/1/2
+    var copies: Int? = nil           // 自定义牌一局放几张
+    var noHeal: Bool? = nil
+    var noCtrl: Bool? = nil
+    var noTrue: Bool? = nil
+    var noPureDef: Bool? = nil
 }
 
 final class LabStore: ObservableObject {
@@ -318,7 +332,7 @@ final class LabStore: ObservableObject {
     /// 把自定义牌变成引擎能用的 Card，塞进牌库池
     private func sync() {
         CardDB.custom = cards.compactMap { lc -> Card? in
-            let kindSkill: [String: Any] = {
+            var kindSkill: [String: Any] = {
                 switch lc.kind {
                 case "attack":
                     return ["type": "attack", "kind": "attack", "val": lc.value, "ele": lc.ele, "text": lc.desc]
@@ -329,6 +343,14 @@ final class LabStore: ObservableObject {
                     return ["type": "func", "kind": "func", "text": lc.desc]
                 }
             }()
+            let boolKeys = ["half", "quarter", "trueDmg", "allOthers", "sweep", "destroyHand",
+                            "withControl", "keepDef", "destroyOnDef", "transferAll", "reflectPhys",
+                            "steal", "killDirect", "sleep", "invincible", "clearControl", "takeBack2", "dismantle"]
+            if let f = lc.flags {
+                for (k, v) in f where v && boolKeys.contains(k) { kindSkill[k] = true }
+                if let mh = f["multiHit2"], mh { kindSkill["multiHit"] = 2 }
+                if let mh = f["multiHit3"], mh { kindSkill["multiHit"] = 3 }
+            }
             let obj: [String: Any] = [
                 "id": lc.id, "name": lc.name, "stars": lc.star,
                 "custom": true, "skills": [kindSkill]
@@ -338,17 +360,45 @@ final class LabStore: ObservableObject {
         }
     }
 
-    func add(name: String, star: Int, kind: String, value: Int, ele: String, desc: String) -> Bool {
+    func add(name: String, star: Int, kind: String, value: Int, ele: String, desc: String,
+             flags: [String: Bool] = [:]) -> Bool {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { return false }
         let lc = LabCard(id: "lab_\(UUID().uuidString.prefix(8))", name: n, star: star,
-                         kind: kind, value: value, ele: ele, desc: desc)
+                         kind: kind, value: value, ele: ele, desc: desc, flags: flags)
         cards.append(lc)
         return true
     }
 
     func remove(_ id: String) {
         cards.removeAll { $0.id == id }
+    }
+
+    /// 导出成一段文本（.wzmod 等价物：自定义牌 + 规则包一起）
+    func exportText() -> String {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        var dict: [String: String] = [:]
+        if let d = try? enc.encode(cards), let t = String(data: d, encoding: .utf8) { dict["cards"] = t }
+        if let d = try? enc.encode(packs), let t = String(data: d, encoding: .utf8) { dict["packs"] = t }
+        if let d = try? JSONSerialization.data(withJSONObject: dict) {
+            return String(data: d, encoding: .utf8) ?? ""
+        }
+        return ""
+    }
+
+    /// 从导出文本导入（覆盖当前自定义牌与规则包）
+    func importText(_ text: String) -> Bool {
+        guard let d = text.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: d) as? [String: String],
+              let ct = obj["cards"], let cd = ct.data(using: .utf8),
+              let cl = try? JSONDecoder().decode([LabCard].self, from: cd) else { return false }
+        cards = cl
+        if let pt = obj["packs"], let pd = pt.data(using: .utf8),
+           let pl = try? JSONDecoder().decode([LabPack].self, from: pd) {
+            packs = pl
+        }
+        return true
     }
 }
 
@@ -367,6 +417,21 @@ struct LabView: View {
     @State private var packVisible = false
     @State private var packBg = ""
     @State private var packBgm = ""
+    @State private var flags: [String: Bool] = [:]
+    @State private var advDraw = ""
+    @State private var advSuddenRound = ""
+    @State private var advSuddenHp = ""
+    @State private var advStartPhys = ""
+    @State private var advDmg = ""
+    @State private var advAi = ""
+    @State private var advCopies = ""
+    @State private var advNoHeal = false
+    @State private var advNoCtrl = false
+    @State private var advNoTrue = false
+    @State private var advNoDef = false
+    @State private var showIO = false
+    @State private var ioText = ""
+    @State private var ioTip = ""
 
     private let bgOptions: [(String, String)] = [
         ("", "跟随模式"), ("menu_bg_classic", "经典"), ("menu_bg_snow", "极寒"),
@@ -431,10 +496,27 @@ struct LabView: View {
                         }
                     }
                 }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(flagOptions, id: \.0) { o in
+                            Button {
+                                flags[o.0] = !(flags[o.0] ?? false)
+                            } label: {
+                                Text(o.1)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor((flags[o.0] ?? false) ? Ink.bg : Ink.paper.opacity(0.75))
+                                    .padding(.horizontal, 8).frame(height: 22)
+                                    .background(Capsule().fill((flags[o.0] ?? false) ? Ink.gold : Color.white.opacity(0.08)))
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                }
                 field("技能描述", $desc)
                 Button {
-                    if lab.add(name: name, star: star, kind: kind, value: value, ele: ele, desc: desc) {
+                    if lab.add(name: name, star: star, kind: kind, value: value, ele: ele, desc: desc, flags: flags) {
                         name = ""; desc = ""
+                        flags = [:]
                     }
                 } label: {
                     Text("加入牌库")
@@ -483,12 +565,56 @@ struct LabView: View {
                         .padding(.horizontal, 9).frame(height: 26)
                         .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.08)))
                 }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        miniField("每回合多摸", $advDraw)
+                        miniField("第几轮突然死亡", $advSuddenRound)
+                        miniField("每轮掉血", $advSuddenHp)
+                        miniField("开局物防", $advStartPhys)
+                        miniField("伤害加成", $advDmg)
+                        miniField("AI 0/1/2", $advAi)
+                        miniField("自定义牌张数", $advCopies)
+                    }
+                }
+                HStack(spacing: 10) {
+                    toggleChip("不放回血", advNoHeal) { advNoHeal.toggle() }
+                    toggleChip("不放控制", advNoCtrl) { advNoCtrl.toggle() }
+                    toggleChip("不放真伤", advNoTrue) { advNoTrue.toggle() }
+                    toggleChip("不放纯防", advNoDef) { advNoDef.toggle() }
+                }
+                HStack(spacing: 10) {
+                    Button {
+                        ioText = lab.exportText()
+                        ioTip = "已生成导出文本，点复制"
+                        showIO = true
+                    } label: {
+                        Text("导出模组").font(.system(size: 11, weight: .bold)).foregroundColor(Ink.bg)
+                            .padding(.horizontal, 10).frame(height: 26)
+                            .background(Capsule().fill(Ink.gold))
+                    }
+                    Button {
+                        ioText = ""
+                        ioTip = ""
+                        showIO = true
+                    } label: {
+                        Text("导入模组").font(.system(size: 11, weight: .bold)).foregroundColor(Ink.bg)
+                            .padding(.horizontal, 10).frame(height: 26)
+                            .background(Capsule().fill(Ink.green))
+                    }
+                    Spacer()
+                }
                 Button {
                     lab.addPack(LabPack(name: packName.isEmpty ? "我的模式" : packName,
                                         hp: Int(packHp) ?? 10,
                                         handLimit: Int(packHand) ?? 10,
                                         noWare: packNoWare, visible: packVisible,
-                                        bgAsset: packBg, bgmName: packBgm))
+                                        bgAsset: packBg, bgmName: packBgm,
+                                        drawPerTurn: Int(advDraw), suddenRound: Int(advSuddenRound),
+                                        suddenHp: Int(advSuddenHp), startPhys: Int(advStartPhys),
+                                        dmgBonus: Int(advDmg), aiLevel: Int(advAi),
+                                        copies: Int(advCopies),
+                                        noHeal: advNoHeal, noCtrl: advNoCtrl,
+                                        noTrue: advNoTrue, noPureDef: advNoDef))
                 } label: {
                     Text("保存规则包")
                         .font(.system(size: 13, weight: .bold))
@@ -547,6 +673,68 @@ struct LabView: View {
         .background(Ink.bg.ignoresSafeArea())
         .navigationTitle("实验室")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showIO) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("模组导入 / 导出").font(.system(size: 16, weight: .heavy)).foregroundColor(Ink.paper)
+                Text("导出：把自定义牌 + 规则包压成一段文本。导入：把文本贴进来覆盖（安卓 .wzmod 在 iOS 这边用文本等价）。")
+                    .font(.system(size: 11)).foregroundColor(Ink.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                TextEditor(text: $ioText)
+                    .font(.system(size: 10, design: .monospaced))
+                    .frame(height: 260)
+                    .padding(6)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Ink.bg2))
+                HStack(spacing: 10) {
+                    Button("复制") {
+                        UIPasteboard.general.string = ioText
+                        ioTip = "已复制"
+                    }
+                    .font(.system(size: 13, weight: .bold)).foregroundColor(Ink.bg)
+                    .frame(width: 80, height: 34)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Ink.gold))
+                    Button("导入") {
+                        ioTip = lab.importText(ioText) ? "导入完成" : "文本不对，导入失败"
+                    }
+                    .font(.system(size: 13, weight: .bold)).foregroundColor(Ink.bg)
+                    .frame(width: 80, height: 34)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Ink.green))
+                    Button("关闭") { showIO = false }
+                        .font(.system(size: 13)).foregroundColor(Ink.dim)
+                    if !ioTip.isEmpty {
+                        Text(ioTip).font(.system(size: 11)).foregroundColor(Ink.gold)
+                    }
+                    Spacer()
+                }
+            }
+            .padding(18)
+            .background(Ink.bg.ignoresSafeArea())
+        }
+    }
+
+    private var flagOptions: [(String, String)] {
+        switch kind {
+        case "def":
+            return [("keepDef", "挡完保留"), ("destroyOnDef", "挡完碎掉"), ("transferAll", "全反弹"),
+                    ("reflectPhys", "反弹物理"), ("dismantle", "拆武器")]
+        case "attack":
+            return [("half", "半血伤害"), ("quarter", "四分之一血"), ("trueDmg", "真伤不能挡"),
+                    ("allOthers", "打全场"), ("sweep", "横扫"), ("destroyHand", "弃对方手牌"),
+                    ("withControl", "附带控1回合"), ("multiHit2", "两段"), ("multiHit3", "三段")]
+        default:
+            return [("sleep", "让对方睡"), ("clearControl", "解控"), ("steal", "偷牌"),
+                    ("killDirect", "直接击杀"), ("invincible", "这回合免伤"), ("takeBack2", "收回两张")]
+        }
+    }
+
+    private func miniField(_ t: String, _ b: Binding<String>) -> some View {
+        HStack(spacing: 4) {
+            Text(t).font(.system(size: 10)).foregroundColor(Ink.dim)
+            TextField("0", text: b)
+                .keyboardType(.numbersAndPunctuation)
+                .textFieldStyle(PlainTextFieldStyle()).foregroundColor(Ink.paper)
+                .padding(.horizontal, 6).frame(width: 44, height: 24)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Ink.bg2))
+        }
     }
 
     private func toggleChip(_ t: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {

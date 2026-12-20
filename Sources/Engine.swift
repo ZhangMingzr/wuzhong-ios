@@ -189,6 +189,10 @@ final class GameEngine: ObservableObject {
 
     private func startNewGame() {
         deck = DeckBuilder.build(mode: mode, seed: UInt64(Date().timeIntervalSince1970 * 1000))
+        if let pk = packRef {
+            deck = filterDeck(deck, pack: pk)
+            log("实验室规则包【\(pk.name)】生效：血量 \(pk.hp)，手牌上限 \(pk.handLimit)")
+        }
         discard.removeAll()
         logLines.removeAll()
         turnIdx = 0
@@ -235,6 +239,10 @@ final class GameEngine: ObservableObject {
                 p.maxHp = max(1, pk.hp)
             }
             p.hp = p.maxHp
+            if let pk = packRef {
+                if let sp = pk.startPhys, sp > 0 { p.permPhysBlock += sp }
+                if let db = pk.dmgBonus, db != 0, p.index == 0 { p.bonusDmg += db }
+            }
             p.dead = false
             p.hand.removeAll()
             p.equips.removeAll()
@@ -246,6 +254,24 @@ final class GameEngine: ObservableObject {
             }
         }
         self.beginTurn()
+    }
+
+    /// 实验室规则包：不放回血 / 控制 / 真伤 / 纯防御牌
+    private func filterDeck(_ input: [Card], pack: LabPack) -> [Card] {
+        let noHeal = pack.noHeal ?? false
+        let noCtrl = pack.noCtrl ?? false
+        let noTrue = pack.noTrue ?? false
+        let noDef = pack.noPureDef ?? false
+        guard noHeal || noCtrl || noTrue || noDef else { return input }
+        return input.filter { c in
+            for sk in c.skillList {
+                if noHeal, let h = sk.heal, h > 0 { return false }
+                if noCtrl, sk.kind == "control" { return false }
+                if noTrue, sk.b(sk.trueDmg) { return false }
+                if noDef, sk.kind == "def" { return false }
+            }
+            return true
+        }
     }
 
     /// 狂轰乱炸开局：15 木凳 + 5 掉色垫子 + 3 桌凳 + 2 铁架子
@@ -462,6 +488,10 @@ final class GameEngine: ObservableObject {
             }
         }
 
+        if let pk = packRef, let extra = pk.drawPerTurn, extra > 0 {
+            self.draw(p, extra)
+            self.log("\(p.name)按规则包多摸 \(extra) 张")
+        }
         modeRoundStart(p)
         turnChain = 0
         turnPlayerName = p.name
@@ -497,7 +527,17 @@ final class GameEngine: ObservableObject {
         var spins = 0
         repeat {
             turnIdx = (turnIdx + 1) % players.count
-            if turnIdx == 0 { roundNo += 1 }
+            if turnIdx == 0 {
+                roundNo += 1
+                if let pk = packRef, let sr = pk.suddenRound, sr > 0, roundNo >= sr {
+                    let sh = max(1, pk.suddenHp ?? 1)
+                    log("突然死亡：第 \(roundNo) 轮起全场每轮掉 \(sh) 点血")
+                    for q in players where q.alive {
+                        _ = applyDamage(target: q, source: q, rawDmg: sh, ele: "true", isAOE: true)
+                    }
+                    if gameOver { return }
+                }
+            }
             spins += 1
         } while !players[turnIdx].alive && spins < players.count * 3
 
@@ -789,7 +829,7 @@ final class GameEngine: ObservableObject {
                 self.bump()
                 return
             } else {
-                let lv = UserDefaults.standard.object(forKey: "wz_ai_level") as? Int ?? 1
+                let lv = packRef?.aiLevel ?? (UserDefaults.standard.object(forKey: "wz_ai_level") as? Int ?? 1)
                 let keepGoing: Bool
                 if lv <= 0 {
                     keepGoing = false                       // 简单档：仍按回合制
@@ -1619,7 +1659,7 @@ final class GameEngine: ObservableObject {
                         score = 3
                     }
                 }
-                let lv = UserDefaults.standard.object(forKey: "wz_ai_level") as? Int ?? 1
+                let lv = packRef?.aiLevel ?? (UserDefaults.standard.object(forKey: "wz_ai_level") as? Int ?? 1)
                 if lv == 0 {
                     // 简单档：乱出，不太看伤害
                     score = Double.random(in: 0...11)

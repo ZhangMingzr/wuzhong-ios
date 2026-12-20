@@ -121,7 +121,7 @@ struct MarketView: View {
     @State private var filter = "全部"
     @State private var toast = ""
 
-    private let filters = ["全部", "1星", "2星", "3星", "4星", "5星", "未拥有"]
+    private let filters = ["全部", "1星", "2星", "3星", "4星", "5星", "未拥有", "≤20", "21-40", "40+"]
     private let columns = [GridItem(.adaptive(minimum: 96), spacing: 10)]
 
     private var marketList: [Card] {
@@ -130,6 +130,12 @@ struct MarketView: View {
             arr = arr.filter { store.count(of: $0.id) == 0 }
         } else if filter.hasSuffix("星"), let n = Int(filter.prefix(1)) {
             arr = arr.filter { $0.starCount == n }
+        } else if filter == "≤20" {
+            arr = arr.filter { store.price($0) <= 20 }
+        } else if filter == "21-40" {
+            arr = arr.filter { store.price($0) > 20 && store.price($0) <= 40 }
+        } else if filter == "40+" {
+            arr = arr.filter { store.price($0) > 40 }
         }
         let k = keyword.trimmingCharacters(in: .whitespaces)
         if !k.isEmpty { arr = arr.filter { $0.searchKey.contains(k.lowercased()) } }
@@ -170,7 +176,7 @@ struct MarketView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(filters, id: \.self) { f in
-                            if tab == 0 || f == "全部" || f.hasSuffix("星") {
+                            if tab == 0 || f == "全部" || f.hasSuffix("星") || f == "≤20" || f == "21-40" || f == "40+" {
                                 Button {
                                     filter = f
                                 } label: {
