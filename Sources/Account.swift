@@ -286,6 +286,7 @@ struct SettingsScreen: View {
     @AppStorage("wz_card_scale") private var cardScale: Double = 1.0
 
     var body: some View {
+        ScrollView([.horizontal, .vertical]) {
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 14) {
                 Text("声音").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper)
@@ -375,6 +376,7 @@ struct SettingsScreen: View {
                 Spacer()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
         }
         .padding(24)
         .background(Ink.bg.ignoresSafeArea())
