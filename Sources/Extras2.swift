@@ -169,7 +169,7 @@ struct AccountBackupView: View {
                         .background(RoundedRectangle(cornerRadius: 8).fill(Ink.gold))
                 }
                 Button {
-                    let r = Backup.import(text)
+                    let r = Backup.restore(text)
                     ok = r
                     msg = r ? "导入完成，数据已覆盖" : "导入失败：内容不对或校验不过"
                 } label: {
@@ -228,7 +228,7 @@ enum Backup {
     }
 
     @discardableResult
-    static func import(_ raw: String) -> Bool {
+    static func restore(_ raw: String) -> Bool {
         let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let parts = s.components(separatedBy: ":")
         guard parts.count == 3, parts[0] == "WZBK1", parts[1] == checksum(parts[2]) else { return false }
