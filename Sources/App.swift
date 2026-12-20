@@ -45,6 +45,10 @@ struct MenuView: View {
     @AppStorage("menu_mode") private var modeRaw: Int = 0
     @State private var showActivity = false
     @State private var showModeHelp = false
+    @State private var showSettings = false
+    @State private var startMode: ModeKind? = nil
+    @State private var startTraining = false
+    @State private var battleWrap: BattleWrap? = nil
     @State private var showUpdate = false
     @State private var customPack: LabPack? = nil
     @ObservedObject var lab = LabStore.shared
@@ -133,7 +137,7 @@ struct MenuView: View {
                     // 左列功能：行高按屏幕高度算，5 行必须全部塞进来（照安卓 rowH）
                     let rowH = max(36, min(52, (geo.size.height - 84 - 78 - 24) / 5))
                     VStack(spacing: 6) {
-                        NavigationLink(destination: ModeStartView(mode: mode, training: true)) { menuRow("figure.walk", "训练场", nil, h: rowH) }
+                        Button { startTraining = true; startMode = mode } label: { menuRow("figure.walk", "训练场", nil, h: rowH) }
                             .buttonStyle(PlainButtonStyle())
                         NavigationLink(destination: NetMenuView()) { menuRow("person.2.fill", "联机对战", nil, h: rowH) }
                             .buttonStyle(PlainButtonStyle())
@@ -141,64 +145,26 @@ struct MenuView: View {
                             .buttonStyle(PlainButtonStyle())
                         NavigationLink(destination: GalleryView()) { menuRow("square.grid.2x2.fill", "图鉴", "全部牌 · 技能说明", h: rowH) }
                             .buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: SettingsScreen()) { menuRow("gearshape.fill", "设置", nil, h: rowH) }
+                        Button { showSettings = true } label: { menuRow("gearshape.fill", "设置", nil, h: rowH) }
                             .buttonStyle(PlainButtonStyle())
                     }
                     .frame(width: 206)
                     .padding(.leading, 22).padding(.top, 84)
 
-                    // 次要入口（排位/兑换码/好友/备份/关于）
-                    HStack(spacing: 6) {
-                        NavigationLink(destination: DrawView()) { miniChip("抽卡 \(DrawStore.shared.tickets)") }.buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: TradeView()) { miniChip("交易行") }.buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: RankView()) { miniChip("排位") }.buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: RedeemView()) { miniChip("兑换码") }.buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: FriendsView()) { miniChip("好友") }.buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: AccountBackupView()) { miniChip("备份") }.buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: AboutView()) { miniChip("关于") }.buttonStyle(PlainButtonStyle())
-                    }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.trailing, 22)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 96)
-
-                    // 底部模式条
+                    // 底部模式条（照安卓 buildTabRow：36 高、圆角 8、选中橙渐变、未选中深灰渐变）
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 7) {
                             ForEach(modes, id: \.self) { m in
-                                Button { modeRaw = m.rawValue } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: modeIcon(m)).font(.system(size: 11))
-                                        Text(modeShort(m)).font(.system(size: 10.5))
-                                            .lineLimit(1)
-                                    }
-                                    .foregroundColor(m == mode ? .white : Ink.paper.opacity(0.62))
-                                    .padding(.horizontal, 9)
-                                    .frame(height: 34)
-                                    .background(
-                                        Capsule().fill(m == mode ? Ink.gold.opacity(0.9) : Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.7))
-                                    )
-                                    .overlay(Capsule().stroke(m == mode ? Ink.gold : Color.white.opacity(0.12), lineWidth: 1))
+                                modeTab(title: modeShort(m), icon: modeIcon(m), selected: m == mode) {
+                                    modeRaw = m.rawValue
                                 }
-                                .buttonStyle(PlainButtonStyle())
                             }
                             ForEach(lab.visiblePacks) { p in
-                                Button {
+                                modeTab(title: p.name, icon: "testtube.2", selected: customPack?.id == p.id) {
                                     modeRaw = ModeKind.classic.rawValue
                                     customPack = p
                                     lab.activePackId = p.id
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "testtube.2").font(.system(size: 11))
-                                        Text(p.name).font(.system(size: 10.5)).lineLimit(1)
-                                    }
-                                    .foregroundColor(customPack?.id == p.id ? .white : Ink.paper.opacity(0.62))
-                                    .padding(.horizontal, 9)
-                                    .frame(height: 34)
-                                    .background(Capsule().fill(customPack?.id == p.id ? Color(red: 0.61, green: 0.42, blue: 1) : Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.7)))
-                                    .overlay(Capsule().stroke(customPack?.id == p.id ? Color(red: 0.61, green: 0.42, blue: 1) : Color.white.opacity(0.12), lineWidth: 1))
                                 }
-                                .buttonStyle(PlainButtonStyle())
                             }
                         }
                     }
@@ -222,7 +188,7 @@ struct MenuView: View {
                                     .background(Circle().fill(Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.7)))
                                     .overlay(Circle().stroke(Color(red: 0.66, green: 0.78, blue: 0.9).opacity(0.55), lineWidth: 2))
                             }
-                            NavigationLink(destination: ModeStartView(mode: mode, pack: customPack)) {
+                            Button { startTraining = false; startMode = mode } label: {
                                 VStack(spacing: 0) {
                                     HStack(spacing: 6) {
                                         Text("›").font(.system(size: 20, weight: .bold))
@@ -247,14 +213,22 @@ struct MenuView: View {
             }
         }
         .navigationBarHidden(true)
-        .sheet(isPresented: $showActivity) {
-            ActivityGiftView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.ignoresSafeArea())
+        // 安卓里这些是弹窗：一律做成窗口，不整页盖掉主菜单
+        .overlay { if showActivity { WindowPanel(width: 420, height: 340, onClose: { showActivity = false }) { ActivityGiftView() } } }
+        .overlay { if showModeHelp { WindowPanel(width: 520, height: 340, onClose: { showModeHelp = false }) { ModeHelpView(mode: mode) } } }
+        .overlay { if showSettings { SettingsWindow(onClose: { showSettings = false }) } }
+        .overlay { if showUpdate { WindowPanel(width: 460, height: 320, onClose: { showUpdate = false }) { UpdateNoticeView() } } }
+        .overlay {
+            if let m = startMode {
+                StartWindow(mode: m, training: startTraining, onCancel: { startMode = nil }) { count, team in
+                    let e = GameEngine(mode: m, playerCount: count, training: startTraining, pack: customPack, sgTeam: team)
+                    startMode = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { battleWrap = BattleWrap(engine: e) }
+                }
+            }
         }
-        .sheet(isPresented: $showModeHelp) {
-            ModeHelpView(mode: mode).frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.ignoresSafeArea())
-        }
-        .sheet(isPresented: $showUpdate) {
-            UpdateNoticeView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.ignoresSafeArea())
+        .fullScreenCover(item: $battleWrap) { w in
+            BattleView(engine: w.engine)
         }
         .onAppear {
             if UserDefaults.standard.string(forKey: "wz_seen_update") != UpdateInfo.version {
@@ -272,11 +246,18 @@ struct MenuView: View {
     }
 
     private func menuRow(_ icon: String, _ title: String, _ sub: String?, h: CGFloat = 48) -> some View {
-        HStack(spacing: 9) {
-            Image(systemName: icon)
-                .font(.system(size: 15))
-                .foregroundColor(Ink.gold)
-                .frame(width: 22)
+        let big = h >= 50
+        return HStack(spacing: 11) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(LinearGradient(colors: [Color(red: 1, green: 0.612, blue: 0.243),
+                                                  Color(red: 0.839, green: 0.290, blue: 0.031)],
+                                         startPoint: .top, endPoint: .bottom))
+                Image(systemName: icon)
+                    .font(.system(size: big ? 17 : 15, weight: .semibold))
+                    .foregroundColor(Color(red: 0.15, green: 0.07, blue: 0.04))
+            }
+            .frame(width: big ? 34 : 30, height: big ? 34 : 30)
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(.system(size: 14, weight: .bold)).foregroundColor(Ink.paper)
                 if let sub = sub {
@@ -285,10 +266,50 @@ struct MenuView: View {
             }
             Spacer()
         }
-        .padding(.horizontal, 12)
+        .padding(.leading, 8)
+        .padding(.trailing, 12)
         .frame(height: h)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.72)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.1), lineWidth: 1))
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(LinearGradient(colors: [Color(red: 0.180, green: 0.208, blue: 0.275),
+                                              Color(red: 0.051, green: 0.059, blue: 0.082)],
+                                     startPoint: .top, endPoint: .bottom))
+        )
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.24), lineWidth: 1))
+        .shadow(color: .black.opacity(0.35), radius: 3, y: 2)
+    }
+
+    // 模式条单格：照安卓 36 高、圆角 8、选中橙渐变 #FF9C3E→#E95808、未选中 #1E232E→#0A0C12
+    private func modeTab(title: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 11))
+                    .frame(width: 15)
+                Text(title)
+                    .font(.system(size: 10.5))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .foregroundColor(selected ? Color(red: 0.149, green: 0.071, blue: 0.039) : Ink.paper)
+            .padding(.leading, 8)
+            .padding(.trailing, 11)
+            .frame(height: 36)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(selected
+                          ? LinearGradient(colors: [Color(red: 1, green: 0.612, blue: 0.243),
+                                                    Color(red: 0.914, green: 0.345, blue: 0.031)],
+                                           startPoint: .top, endPoint: .bottom)
+                          : LinearGradient(colors: [Color(red: 0.118, green: 0.137, blue: 0.180),
+                                                    Color(red: 0.039, green: 0.047, blue: 0.071)],
+                                           startPoint: .top, endPoint: .bottom))
+            )
+            .overlay(RoundedRectangle(cornerRadius: 8)
+                .stroke(selected ? Color(red: 1, green: 0.804, blue: 0.588) : Color.white.opacity(0.15), lineWidth: 1))
+            .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+        }
+        .buttonStyle(PlainButtonStyle())
     }
 
     private func miniChip(_ t: String) -> some View {

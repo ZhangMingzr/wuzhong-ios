@@ -519,7 +519,7 @@ struct BattleView: View {
             }
             .padding(18)
             .frame(width: 300)
-            .background(Ink.bg.opacity(0.98))
+            .background(Color(red: 0.102, green: 0.102, blue: 0.133).opacity(0.97))
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.14), lineWidth: 1))
         }

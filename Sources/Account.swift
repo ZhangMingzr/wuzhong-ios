@@ -272,21 +272,20 @@ struct AccountView: View {
 
 // MARK: - 设置界面
 
-struct SettingsScreen: View {
+struct SettingsScreenBody: View {
+    @Binding var route: String?
     @AppStorage("sfx_on") private var sfxOn: Bool = true
     @AppStorage("bgm_on") private var bgmOn: Bool = true
     @AppStorage("vibrate_on") private var vibrateOn: Bool = true
     @AppStorage("strong_fx") private var strongFx: Bool = false
     @AppStorage("card_anim") private var cardAnim: Bool = false
     @AppStorage("fx_master") private var fxMaster: Bool = true
-    @AppStorage("portrait_mode") private var portraitMode: Bool = false
     @AppStorage("kb_mode") private var kbMode: Bool = false
     @AppStorage("wz_copy_fix") private var copyFix: Bool = true
     @AppStorage("wz_ai_level") private var aiLevel: Int = 1
     @AppStorage("wz_card_scale") private var cardScale: Double = 1.0
 
     var body: some View {
-        ScrollView([.horizontal, .vertical]) {
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 14) {
                 Text("声音").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper)
@@ -296,7 +295,7 @@ struct SettingsScreen: View {
                         if v { SoundPlayer.shared.play("hit1") }
                     }
                 Toggle("背景音乐", isOn: $bgmOn)
-                NavigationLink(destination: CrashLogView()) {
+                Button { route = "crash" } label: {
                     HStack {
                         Text("崩溃日志").font(.system(size: 13)).foregroundColor(Ink.paper)
                         Spacer()
@@ -323,10 +322,6 @@ struct SettingsScreen: View {
                     }
                 Toggle("更强打击效果", isOn: $strongFx).foregroundColor(Ink.paper).disabled(!fxMaster)
                 Toggle("出牌动画", isOn: $cardAnim).foregroundColor(Ink.paper).disabled(!fxMaster)
-                HStack(spacing: 8) {
-                    Text("屏幕方向").font(.system(size: 12)).foregroundColor(Ink.paper)
-                    Text("固定横屏").font(.system(size: 11, weight: .bold)).foregroundColor(Ink.dim)
-                }
                 Toggle("外接键盘模式", isOn: $kbMode).foregroundColor(Ink.paper)
                 HStack(spacing: 8) {
                     Text("AI 难度").font(.system(size: 12)).foregroundColor(Ink.paper)
@@ -369,20 +364,34 @@ struct SettingsScreen: View {
             .frame(width: 260)
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("关于").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper)
-                Text("版本 1.0").font(.system(size: 13)).foregroundColor(Ink.paper.opacity(0.8))
-                Text("牌库 \(CardDB.count) 张").font(.system(size: 13)).foregroundColor(Ink.paper.opacity(0.8))
-                Text("包名 com.wuzhong.zhuangbeipai").font(.system(size: 11)).foregroundColor(Ink.dim)
+                Text("更多").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
+                    moreButton("draw", "抽卡 \(DrawStore.shared.tickets)")
+                    moreButton("trade", "交易行")
+                    moreButton("rank", "排位")
+                    moreButton("redeem", "兑换码")
+                    moreButton("friends", "好友")
+                    moreButton("backup", "备份")
+                    moreButton("about", "关于")
+                }
+                Text("版本 1.0 · 牌库 \(CardDB.count) 张").font(.system(size: 10)).foregroundColor(Ink.dim)
                 Spacer()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        }
-        .padding(24)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("设置")
-        .navigationBarTitleDisplayMode(.inline)
         .onAppear { SoundPlayer.shared.refreshBGM() }
+    }
+
+    private func moreButton(_ key: String, _ title: String) -> some View {
+        Button { route = key } label: {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Ink.paper)
+                .frame(maxWidth: .infinity).frame(height: 30)
+                .background(RoundedRectangle(cornerRadius: 7).fill(Ink.bg2))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        }
+        .buttonStyle(PlainButtonStyle())
     }
 }
 
