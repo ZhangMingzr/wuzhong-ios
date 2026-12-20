@@ -16,6 +16,9 @@ struct BattleView: View {
     @State private var showUpdateNote = false
     @State private var debugPlayer: Player? = nil
     @State private var didSettle = false
+    @State private var settleLines: [String] = []
+    @State private var settleOpen = true
+    @State private var fromBag: [String] = []
     @AppStorage("strong_fx") private var strongFx: Bool = false
     @AppStorage("card_anim") private var cardAnim: Bool = false
     @AppStorage("fx_master") private var fxMaster: Bool = true
@@ -547,6 +550,7 @@ struct BattleView: View {
         let ok = engine.mode == .qin ? CardStore.shared.removeQin(c.id) : CardStore.shared.remove(c.id)
         guard ok else { return }
         engine.players[0].hand.append(c)
+        fromBag.append(c.id)
         engine.log("从仓库取出【\(c.name)】")
     }
 
