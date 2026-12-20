@@ -1,0 +1,30 @@
+name: build-ios
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: 取得代码
+        uses: actions/checkout@v4
+
+      - name: 查看 Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: 编译并打 ipa
+        run: bash build.sh
+
+      - name: 上传 ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: wuzhong-ios-ipa
+          path: build/*.ipa
+          if-no-files-found: error
+          retention-days: 30
