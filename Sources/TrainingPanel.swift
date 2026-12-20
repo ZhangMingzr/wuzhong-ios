@@ -338,7 +338,7 @@ struct TagPanel: View {
                 Divider().background(Color.white.opacity(0.12))
 
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 4), spacing: 5) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 5) {
                         ForEach(allTags, id: \.self) { t in
                             Button { tap(t) } label: {
                                 Text(t)
