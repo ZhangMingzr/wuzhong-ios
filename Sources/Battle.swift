@@ -122,10 +122,24 @@ struct BattleView: View {
     private var background: some View {
         ZStack {
             Color(red: 0.027, green: 0.043, blue: 0.071).ignoresSafeArea()
-            if let ui = UIImage(named: "menu_bg_classic") {
+            if let ui = UIImage(named: bgAsset) {
                 Image(uiImage: ui).resizable().scaledToFill()
                     .opacity(0.16).ignoresSafeArea()
             }
+        }
+    }
+
+    private var bgAsset: String {
+        switch engine.mode {
+        case .cold: return "menu_bg_snow"
+        case .field: return "menu_bg_grass"
+        case .volley: return "menu_bg_volley"
+        case .chaos: return "menu_bg_chaos"
+        case .qin: return "menu_bg_qin"
+        case .sanguo: return "menu_bg_sanguo"
+        case .meeting: return "menu_bg_meeting"
+        case .river: return "river_field"
+        default: return "menu_bg_classic"
         }
     }
 
@@ -621,31 +635,85 @@ struct BattleView: View {
 struct CardFace: View {
     var card: Card
     var width: CGFloat
+    var compact: Bool = false
+
+    private var artH: CGFloat { width * 1.05 }
+    private var nameH: CGFloat { max(12, width * 0.19) }
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack {
+            ZStack(alignment: .topLeading) {
                 if let ui = UIImage(named: CardDB.assetName(card.id)) {
-                    Image(uiImage: ui).resizable().scaledToFill()
+                    Image(uiImage: ui)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: width, height: artH)
+                        .clipped()
                 } else {
-                    Color(red: 0.13, green: 0.16, blue: 0.2)
-                    Text(card.name)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.7))
+                    Rectangle().fill(Color(red: 0.13, green: 0.16, blue: 0.2))
+                        .frame(width: width, height: artH)
                 }
-            }
-            .frame(width: width, height: width * 1.5)
-            .clipped()
-            .cornerRadius(6)
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.16), lineWidth: 1))
-            HStack(spacing: 1) {
-                ForEach(0..<card.starCount, id: \.self) { _ in
-                    Image(systemName: "star.fill")
-                        .font(.system(size: 6))
-                        .foregroundColor(Color(red: 1, green: 0.77, blue: 0.42))
+                LinearGradient(colors: [.black.opacity(0.35), .clear],
+                               startPoint: .top, endPoint: .center)
+                    .frame(width: width, height: artH * 0.35)
+                HStack(spacing: 1) {
+                    ForEach(0..<card.starCount, id: \.self) { _ in
+                        Image(systemName: "star.fill")
+                            .font(.system(size: max(5, width * 0.07)))
+                            .foregroundColor(card.redStar == true ? Color(red: 1, green: 0.36, blue: 0.32)
+                                                                  : Color(red: 1, green: 0.79, blue: 0.36))
+                    }
                 }
+                .padding(.horizontal, 3)
+                .padding(.top, 2)
             }
-            .frame(height: 8)
+            ZStack {
+                LinearGradient(colors: kindColors, startPoint: .leading, endPoint: .trailing)
+                Text(card.name)
+                    .font(.system(size: max(7, width * 0.115), weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(.horizontal, 2)
+            }
+            .frame(width: width, height: nameH)
+
+            if !compact {
+                Text(card.skillList.first?.text ?? "")
+                    .font(.system(size: max(5.5, width * 0.078)))
+                    .foregroundColor(Color(red: 0.78, green: 0.82, blue: 0.87))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: width - 4, height: max(14, width * 0.3), alignment: .top)
+                    .padding(.horizontal, 2)
+                    .padding(.top, 1)
+                    .background(Color(red: 0.07, green: 0.08, blue: 0.1))
+            }
+        }
+        .frame(width: width)
+        .clipShape(RoundedRectangle(cornerRadius: max(4, width * 0.07)))
+        .overlay(
+            RoundedRectangle(cornerRadius: max(4, width * 0.07))
+                .stroke(borderColor, lineWidth: 1.4)
+        )
+    }
+
+    private var kindColors: [Color] {
+        switch card.mainKind {
+        case "attack": return [Color(red: 0.55, green: 0.16, blue: 0.14), Color(red: 0.36, green: 0.1, blue: 0.1)]
+        case "def": return [Color(red: 0.14, green: 0.32, blue: 0.5), Color(red: 0.09, green: 0.2, blue: 0.33)]
+        case "equip": return [Color(red: 0.42, green: 0.3, blue: 0.1), Color(red: 0.28, green: 0.19, blue: 0.06)]
+        case "control": return [Color(red: 0.35, green: 0.2, blue: 0.45), Color(red: 0.22, green: 0.12, blue: 0.3)]
+        default: return [Color(red: 0.2, green: 0.24, blue: 0.3), Color(red: 0.13, green: 0.16, blue: 0.2)]
+        }
+    }
+
+    private var borderColor: Color {
+        if card.redStar == true { return Color(red: 0.85, green: 0.25, blue: 0.22) }
+        switch card.starCount {
+        case 5: return Color(red: 0.95, green: 0.72, blue: 0.3)
+        case 4: return Color(red: 0.72, green: 0.6, blue: 0.9)
+        default: return Color.white.opacity(0.22)
         }
     }
 }

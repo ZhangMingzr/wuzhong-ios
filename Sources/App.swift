@@ -12,12 +12,23 @@ struct WuzhongApp: App {
 }
 
 struct RootView: View {
+    @AppStorage("boot_ready") private var bootReady: Bool = false
+    @AppStorage("welcomed") private var welcomed: Bool = false
+
     var body: some View {
-        NavigationView {
-            MenuView()
+        ZStack {
+            if !bootReady {
+                SplashView { bootReady = true }
+            } else if !welcomed {
+                WelcomeView { welcomed = true }
+            } else {
+                NavigationView {
+                    MenuView()
+                }
+                .navigationViewStyle(StackNavigationViewStyle())
+                .accentColor(Ink.gold)
+            }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
-        .accentColor(Ink.gold)
     }
 }
 

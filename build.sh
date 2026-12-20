@@ -45,6 +45,7 @@ printf 'APPL????' > "$APP_DIR/PkgInfo"
 # 牌面贴图放 bundle 根目录，UIImage(named:) 才能直接按 id 取到
 cp Resources/Images/*.jpg "$APP_DIR/"
 if [ -d Resources/Audio ]; then cp Resources/Audio/*.mp3 "$APP_DIR/"; fi
+cp Resources/*.webp "$APP_DIR/" 2>/dev/null || true
 
 echo "== 临时签名 =="
 codesign --force --sign - --timestamp=none "$APP_DIR" >/dev/null 2>&1 || codesign --force --sign - "$APP_DIR"
