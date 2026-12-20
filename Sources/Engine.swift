@@ -149,6 +149,9 @@ final class GameEngine: ObservableObject {
     var packName: String = ""
     var noWare: Bool = false
     var packRef: LabPack? = nil
+    var copyFix: Bool = (UserDefaults.standard.object(forKey: "wz_copy_fix") as? Bool) ?? true
+    // 每张复制牌在本局还剩多少次（照安卓 copyRemain；关掉修复就每次满值）
+    private var copyLeft: [String: Int] = [:]
 
     init(mode: ModeKind, playerCount: Int, autoStart: Bool = true, training: Bool = false, pack: LabPack? = nil) {
         self.training = training
@@ -169,6 +172,9 @@ final class GameEngine: ObservableObject {
             players.append(Player(index: i, name: n, isAI: true, colorIndex: i))
         }
         self.startNewGame()
+        if let b = pack?.bgmName, !b.isEmpty {
+            SoundPlayer.shared.startBGM(track: b)
+        }
     }
 
     // MARK: 开局
@@ -1394,6 +1400,23 @@ final class GameEngine: ObservableObject {
         }
 
         if skill.i(skill.copySkill) > 0 {
+            var cap = skill.copySkill ?? 1
+            if mode == .cold && card.id == "bijibendiannao" {
+                cap = 1
+                lines.append("极寒里【笔记本电脑】冻得只剩一格电，最多复制 1 个技能")
+            }
+            let key = "\(p.index)|\(card.id)"
+            let prior = copyLeft[key]
+            let left = prior ?? cap
+            if copyFix && left <= 0 {
+                lines.append("这张【\(card.name)】复制次数用完了")
+                for l in lines { self.log("\(p.name)：\(l)") }
+                self.bump()
+                completion()
+                return
+            }
+            copyLeft[key] = copyFix ? max(0, left - 1) : cap
+            log("\(p.name)这张【\(card.name)】还剩 \(max(0, left - 1)) 次可复制")
             let others = players.filter { $0.alive && $0.index != p.index && !$0.hand.isEmpty }
             if let t = others.randomElement(), let c = t.hand.randomElement(),
                let s = c.skillList.filter({ $0.kind != "def" }).randomElement() {

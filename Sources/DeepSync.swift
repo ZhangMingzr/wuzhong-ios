@@ -17,25 +17,51 @@ final class DrawStore: ObservableObject {
 
     func earn(_ n: Int = 1) { tickets += n }
 
-    /// 按星级权重抽一张（1★ 40 / 2★ 30 / 3★ 20 / 4★ 8 / 5★ 2）
-    func draw() -> Card? {
-        guard tickets > 0 else { return nil }
+    /// 照安卓 Store.randomDrawCard：每张牌按权重抽（红星 1、4★以上 3、其它 16）
+    func drawOne() -> Card? {
         let pool = CardDB.pool.filter { $0.qinOnly != true && $0.sgOnly != true }
-        let buckets: [(Int, Int)] = [(1, 40), (2, 30), (3, 20), (4, 8), (5, 2)]
-        let total = buckets.reduce(0) { $0 + $1.1 }
-        var roll = Int.random(in: 0..<total)
-        var star = 3
-        for (s, w) in buckets {
-            if roll < w { star = s; break }
-            roll -= w
+        var weights: [(Card, Int)] = []
+        var total = 0
+        for d in pool {
+            let w = d.redStar == true ? 1 : (d.starCount >= 4 ? 3 : 16)
+            weights.append((d, w))
+            total += w
         }
-        var cands = pool.filter { $0.starCount == star }
-        if cands.isEmpty { cands = pool }
-        guard let c = cands.randomElement() else { return nil }
+        guard total > 0 else { return nil }
+        var r = Int.random(in: 0..<total)
+        for (c, w) in weights {
+            r -= w
+            if r < 0 { return c }
+        }
+        return pool.last
+    }
+
+    /// 抽一次（单抽），进仓库、写记录
+    func draw() -> Card? {
+        guard tickets > 0, let c = drawOne() else { return nil }
         tickets -= 1
-        SoundPlayer.shared.play("spade_sfx")
+        commit([c])
         return c
     }
+
+    /// 十连：要 10 次，一次抽 10 张
+    func drawTen() -> [Card] {
+        guard tickets >= 10 else { return [] }
+        var got: [Card] = []
+        for _ in 0..<10 { if let c = drawOne() { got.append(c) } }
+        guard !got.isEmpty else { return [] }
+        tickets -= got.count
+        commit(got)
+        return got
+    }
+
+    private func commit(_ cards: [Card]) {
+        for c in cards { CardStore.shared.add(c.id, 1) }
+        recent = (cards.map { "\($0.name)\($0.starCount)★" } + recent).prefix(5).map { $0 }
+        SoundPlayer.shared.play(cards.contains { $0.starCount >= 4 } ? "spade_sfx" : "dianwaimai_ok")
+    }
+
+    @Published var recent: [String] = []
 }
 
 struct DrawView: View {
@@ -72,7 +98,31 @@ struct DrawView: View {
                                                                                                  Color(red: 0.9, green: 0.35, blue: 0.05)],
                                                                              startPoint: .top, endPoint: .bottom)))
                 }
-                if !msg.isEmpty { Text(msg).font(.system(size: 12)).foregroundColor(Ink.dim) }
+                Button {
+                    let got = store.drawTen()
+                    if got.isEmpty {
+                        msg = "十连抽要 10 次，现在只有 \(store.tickets) 次（每打一局攒 1 次）"
+                    } else {
+                        result = got.last
+                        msg = "十连：" + got.map { "\($0.name)\($0.starCount)★" }.joined(separator: "、") + "，全部进仓库"
+                    }
+                } label: {
+                    Text("十连抽（要 10 次）").font(.system(size: 14, weight: .bold))
+                        .foregroundColor(Ink.paper)
+                        .frame(width: 220, height: 38)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.1)))
+                }
+                if !msg.isEmpty {
+                    Text(msg).font(.system(size: 12)).foregroundColor(Ink.dim)
+                        .frame(width: 260, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !store.recent.isEmpty {
+                    Text("最近抽到：" + store.recent.joined(separator: "、"))
+                        .font(.system(size: 10)).foregroundColor(Ink.dim)
+                        .frame(width: 260, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer()
             }
             .frame(width: 260, alignment: .leading)

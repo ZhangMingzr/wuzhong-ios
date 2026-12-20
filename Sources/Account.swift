@@ -278,6 +278,10 @@ struct SettingsScreen: View {
     @AppStorage("vibrate_on") private var vibrateOn: Bool = true
     @AppStorage("strong_fx") private var strongFx: Bool = false
     @AppStorage("card_anim") private var cardAnim: Bool = false
+    @AppStorage("fx_master") private var fxMaster: Bool = true
+    @AppStorage("portrait_mode") private var portraitMode: Bool = false
+    @AppStorage("kb_mode") private var kbMode: Bool = false
+    @AppStorage("wz_copy_fix") private var copyFix: Bool = true
 
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
@@ -298,9 +302,24 @@ struct SettingsScreen: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("画面").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper)
-                Toggle("更强打击效果", isOn: $strongFx).foregroundColor(Ink.paper)
-                Toggle("出牌动画", isOn: $cardAnim).foregroundColor(Ink.paper)
-                Text("更强打击效果：挨打时战场抖屏加闪红；出牌动画：牌从手牌滑进战场。两个默认关，开了才有。")
+                Toggle("战斗特效（总开关）", isOn: $fxMaster)
+                    .foregroundColor(Ink.paper)
+                    .onChange(of: fxMaster) { v in
+                        strongFx = v
+                        cardAnim = v
+                    }
+                Toggle("更强打击效果", isOn: $strongFx).foregroundColor(Ink.paper).disabled(!fxMaster)
+                Toggle("出牌动画", isOn: $cardAnim).foregroundColor(Ink.paper).disabled(!fxMaster)
+                Toggle("竖屏模式", isOn: $portraitMode)
+                    .foregroundColor(Ink.paper)
+                    .onChange(of: portraitMode) { v in Orient.lock(portrait: v) }
+                Toggle("外接键盘模式", isOn: $kbMode).foregroundColor(Ink.paper)
+                Toggle("硬盘无限复制修复", isOn: $copyFix).foregroundColor(Ink.paper)
+                Text("关掉「硬盘无限复制修复」后，硬盘每次出手都按满次数算（老版本的无限复制特性）。")
+                    .font(.system(size: 10))
+                    .foregroundColor(Ink.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("更强打击效果：挨打时战场抖屏加闪红；出牌动画：牌从手牌滑进战场。")
                     .font(.system(size: 11))
                     .foregroundColor(Ink.dim)
                     .fixedSize(horizontal: false, vertical: true)
@@ -321,5 +340,17 @@ struct SettingsScreen: View {
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { SoundPlayer.shared.refreshBGM() }
+    }
+}
+
+
+// MARK: - 屏幕方向（照安卓「竖屏模式」）
+
+enum Orient {
+    static func lock(portrait: Bool) {
+        let value = portrait ? UIInterfaceOrientation.portrait.rawValue
+                             : UIInterfaceOrientation.landscapeRight.rawValue
+        UIDevice.current.setValue(value, forKey: "orientation")
+        UIViewController.attemptRotationToDeviceOrientation()
     }
 }

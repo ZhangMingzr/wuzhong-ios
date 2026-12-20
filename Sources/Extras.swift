@@ -255,6 +255,8 @@ struct LabPack: Codable, Identifiable, Equatable {
     var handLimit: Int = 10
     var noWare: Bool = false
     var visible: Bool = false
+    var bgAsset: String = ""
+    var bgmName: String = ""
 }
 
 final class LabStore: ObservableObject {
@@ -363,6 +365,19 @@ struct LabView: View {
     @State private var packHand = "10"
     @State private var packNoWare = false
     @State private var packVisible = false
+    @State private var packBg = ""
+    @State private var packBgm = ""
+
+    private let bgOptions: [(String, String)] = [
+        ("", "跟随模式"), ("menu_bg_classic", "经典"), ("menu_bg_snow", "极寒"),
+        ("menu_bg_grass", "操场"), ("menu_bg_volley", "排球"), ("menu_bg_chaos", "狂轰"),
+        ("menu_bg_qin", "大秦"), ("menu_bg_sanguo", "三国"), ("meeting_bg", "会议室"),
+        ("river_field", "河流")
+    ]
+    private let bgmOptions: [(String, String)] = [
+        ("", "跟随模式"), ("bgm", "默认 BGM"), ("chaos_bgm", "狂轰曲"),
+        ("river_bgm", "河流曲"), ("yundongyuanjinxingqu", "运动员进行曲")
+    ]
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
@@ -448,11 +463,32 @@ struct LabView: View {
                     toggleChip("禁用仓库", packNoWare) { packNoWare.toggle() }
                     toggleChip("主菜单显示", packVisible) { packVisible.toggle() }
                 }
+                Menu {
+                    ForEach(bgOptions, id: \.0) { o in
+                        Button(o.1) { packBg = o.0 }
+                    }
+                } label: {
+                    Text("战场底图：" + (bgOptions.first { $0.0 == packBg }?.1 ?? "跟随模式"))
+                        .font(.system(size: 11)).foregroundColor(Ink.paper)
+                        .padding(.horizontal, 9).frame(height: 26)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.08)))
+                }
+                Menu {
+                    ForEach(bgmOptions, id: \.0) { o in
+                        Button(o.1) { packBgm = o.0 }
+                    }
+                } label: {
+                    Text("背景音乐：" + (bgmOptions.first { $0.0 == packBgm }?.1 ?? "跟随模式"))
+                        .font(.system(size: 11)).foregroundColor(Ink.paper)
+                        .padding(.horizontal, 9).frame(height: 26)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.08)))
+                }
                 Button {
                     lab.addPack(LabPack(name: packName.isEmpty ? "我的模式" : packName,
                                         hp: Int(packHp) ?? 10,
                                         handLimit: Int(packHand) ?? 10,
-                                        noWare: packNoWare, visible: packVisible))
+                                        noWare: packNoWare, visible: packVisible,
+                                        bgAsset: packBg, bgmName: packBgm))
                 } label: {
                     Text("保存规则包")
                         .font(.system(size: 13, weight: .bold))

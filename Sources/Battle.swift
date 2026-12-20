@@ -18,6 +18,10 @@ struct BattleView: View {
     @State private var didSettle = false
     @AppStorage("strong_fx") private var strongFx: Bool = false
     @AppStorage("card_anim") private var cardAnim: Bool = false
+    @AppStorage("fx_master") private var fxMaster: Bool = true
+    @AppStorage("kb_mode") private var kbMode: Bool = false
+    @AppStorage("wz_copy_fix") private var copyFixOn: Bool = true
+    @State private var keyTick: Int = 0
     @State private var shakeX: CGFloat = 0
     @State private var flash: Double = 0
     @State private var cardSlide: CGFloat = 0
@@ -91,7 +95,7 @@ struct BattleView: View {
             popScale = 1.35
             withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { popScale = 1 }
             withAnimation(.easeOut(duration: 0.75)) { popOpacity = 0 }
-            guard strongFx else { return }
+            guard strongFx, fxMaster else { return }
             flash = min(0.38, 0.12 + Double(dmg) * 0.05)
             withAnimation(.linear(duration: 0.05)) { shakeX = dmg >= 3 ? 10 : 6 }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
@@ -104,7 +108,7 @@ struct BattleView: View {
         }
         .onChange(of: engine.battleCard?.id) { _ in
             if let c = engine.battleCard { playCardSound(c) }
-            guard cardAnim else { return }
+            guard cardAnim, fxMaster else { return }
             cardSlide = 70
             withAnimation(.spring(response: 0.34, dampingFraction: 0.72)) { cardSlide = 0 }
         }
@@ -175,6 +179,7 @@ struct BattleView: View {
     }
 
     private var bgAsset: String {
+        if let b = engine.packRef?.bgAsset, !b.isEmpty { return b }
         switch engine.mode {
         case .cold: return "menu_bg_snow"
         case .field: return "menu_bg_grass"
@@ -545,35 +550,123 @@ struct BattleView: View {
         engine.log("从仓库取出【\(c.name)】")
     }
 
-    // 打完一局：给五中币 + 手牌进仓库 + 攒抽卡次数（训练场不算）
+    // 打完一局：按安卓口径结算（赢才给币、赢才带牌回仓库、取出的牌不回、抽卡+1、段位结算）
     private func settleRewards() {
         guard !didSettle else { return }
         didSettle = true
         let me = engine.players[0]
         let win = engine.winnerName == me.name
-        if engine.training { return }
-        let coins: Int
-        switch engine.mode {
-        case .qin, .sanguo: coins = win ? 200 : 60
-        default: coins = win ? 150 : 50
+        let n = engine.players.count
+        var rankPos = 1
+        for (i, line) in engine.rankList.enumerated() where line.hasPrefix(me.name) {
+            rankPos = i + 1
+            break
         }
-        AccountStore.shared.addCoins(coins)
-        DrawStore.shared.earn(1)
+        var lines: [String] = []
+        if engine.training {
+            settleLines = ["训练场：不发五中币、不带牌、不结算段位"]
+            return
+        }
 
-        var got: [String] = []
-        for c in me.hand.prefix(5) {
-            if engine.mode == .qin {
-                CardStore.shared.addQin(c.id, 1)
+        var coins = 0
+        switch engine.mode {
+        case .qin:
+            coins = rankPos == 1 ? 200 : (rankPos == 2 ? 80 : (rankPos == 3 ? 40 : 30))
+            AccountStore.shared.addCoins(coins)
+            lines.append("大秦名次：第 \(rankPos) 名，+\(coins) 五中币")
+            if win {
+                var skip = fromBag
+                var got: [String] = []
+                for c in me.hand {
+                    if let i = skip.firstIndex(of: c.id) { skip.remove(at: i); continue }
+                    CardStore.shared.addQin(c.id, 1)
+                    got.append(c.name)
+                }
+                lines.append(got.isEmpty ? "大秦仓库没有新增牌" : "带回大秦仓库 \(got.count) 张牌：" + got.joined(separator: "、"))
             } else {
-                CardStore.shared.add(c.id, 1)
+                lines.append("本局未获胜，手牌没带回")
             }
-            got.append(c.name)
+        case .sanguo:
+            if win {
+                coins = (n - 1) * 5 * 2
+                AccountStore.shared.addCoins(coins)
+                lines.append("+\(coins) 五中币（三国统一，玩法模式双倍）")
+                lines.append("三国用的牌池是大秦专属牌，本局手牌不带回仓库")
+            } else {
+                lines.append("本局没有获得五中币，手牌丢失")
+            }
+        default:
+            if win {
+                let base = (n - 1) * 5
+                coins = engine.mode == .classic ? base : base * 2
+                AccountStore.shared.addCoins(coins)
+                lines.append("+\(coins) 五中币" + (engine.mode == .classic ? "" : "（玩法模式双倍）"))
+                var skip = fromBag
+                var got: [String] = []
+                for c in me.hand {
+                    if let i = skip.firstIndex(of: c.id) { skip.remove(at: i); continue }
+                    CardStore.shared.add(c.id, 1)
+                    got.append(c.name)
+                }
+                lines.append(got.isEmpty ? "仓库没有新增牌" : "带回仓库 \(got.count) 张牌：" + got.joined(separator: "、"))
+                if !fromBag.isEmpty { lines.append("取出的 \(fromBag.count) 张牌不回仓库") }
+            } else {
+                lines.append("本局没有获得五中币，手牌丢失")
+            }
         }
-        let bagName = engine.mode == .qin ? "大秦仓库" : "仓库"
-        engine.log("结算：五中币 +\(coins)，抽卡次数 +1" + (got.isEmpty ? "" : "，手牌进\(bagName)：" + got.joined(separator: "、")))
-        SoundPlayer.shared.play("dianwaimai_ok")
+
+        DrawStore.shared.earn(1)
+        lines.append("对局奖励：+1 次抽卡（现有 \(DrawStore.shared.tickets) 次）")
+
+        let before = RankStore.shared.points
+        let delta = RankStore.shared.settle(win: win, rank: rankPos, players: n,
+                                           mode: engine.mode.rawValue, aiLevel: 1)
+        let after = RankStore.shared.points
+        let tierBefore = min(RankStore.tiers.count - 1, before / RankStore.seg)
+        let tierAfter = min(RankStore.tiers.count - 1, after / RankStore.seg)
+        var rl = "段位 \(RankStore.tiers[tierAfter])  " + (delta > 0 ? "+" : "") + "\(delta) 分"
+        if engine.mode != .classic { rl += "（玩法模式 ×2）" }
+        if tierAfter > tierBefore { rl += "\n★ 升段！进入 \(RankStore.tiers[tierAfter])" }
+        else if tierAfter < tierBefore { rl += "\n掉段，回到 \(RankStore.tiers[tierAfter])" }
+        if delta == 0 { rl += "\n（新手期或掉段保护，本局不扣分）" }
+        rl += "\n当前积分 \(after) · 距下一段还差 \(RankStore.seg - after % RankStore.seg) 分"
+        lines.append(rl)
+        lines.append("当前五中币 \(AccountStore.shared.current.coins)")
+
+        settleLines = lines
+        for l in lines { engine.log(l.replacingOccurrences(of: "\n", with: " ")) }
+        SoundPlayer.shared.play(win ? "dianwaimai_ok" : "drive_fail")
     }
 
+
+    private func handleKey(_ input: String) {
+        if let d = Int(input), d >= 1, d <= 9 {
+            let idx = d - 1
+            if idx < engine.me.hand.count { tapCard(index: idx, card: engine.me.hand[idx]) }
+            return
+        }
+        switch input {
+        case " ", "\r":
+            if engine.defenseRequest != nil, let first = engine.defenseRequest?.validIndexes.first {
+                engine.defenseRequest = nil
+                engine.humanDefend(handIndex: first)
+            }
+        case UIKeyCommand.inputEscape:
+            if engine.defenseRequest != nil {
+                engine.defenseRequest = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    engine.humanDefend(handIndex: nil)
+                }
+            } else {
+                skillPickCard = nil
+                targetPickCard = nil
+            }
+        case "q": if !engine.training && !engine.noWare { showWarehouse = true }
+        case "p": showPause = true
+        case "r": engine.restartGame()
+        default: break
+        }
+    }
 
     private func playCardSound(_ c: Card) {
         let n = c.name
@@ -742,6 +835,19 @@ struct BattleView: View {
                 Text("第 \(engine.roundNo) 轮结束")
                     .font(.system(size: 13))
                     .foregroundColor(.white.opacity(0.6))
+                if !settleLines.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(settleLines, id: \.self) { l in
+                            Text(l)
+                                .font(.system(size: 11))
+                                .foregroundColor(.white.opacity(0.85))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(10)
+                    .frame(maxWidth: 470, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)))
+                }
                 if !engine.rankList.isEmpty {
                     VStack(spacing: 3) {
                         Text("名次（按剩余血量）").font(.system(size: 11)).foregroundColor(.white.opacity(0.5))
@@ -871,5 +977,41 @@ struct CardFace: View {
         case 4: return Color(red: 0.72, green: 0.6, blue: 0.9)
         default: return Color.white.opacity(0.22)
         }
+    }
+}
+
+
+// MARK: - 外接键盘（照安卓键盘模式：数字键选牌出牌、空格确认、ESC 取消/不防、Q 仓库、P 暂停、R 重开）
+
+final class KeyBridge {
+    static let shared = KeyBridge()
+    var onKey: ((String) -> Void)?
+}
+
+final class KeyUIView: UIView {
+    var onKey: ((String) -> Void)?
+    override var canBecomeFirstResponder: Bool { true }
+    override var keyCommands: [UIKeyCommand]? {
+        var arr: [UIKeyCommand] = []
+        for d in 1...9 {
+            arr.append(UIKeyCommand(input: "\(d)", modifierFlags: [], action: #selector(handle(_:))))
+        }
+        for s in [" ", "\r", UIKeyCommand.inputEscape, "w", "s", "a", "d", "q", "p", "r", "t"] {
+            arr.append(UIKeyCommand(input: s, modifierFlags: [], action: #selector(handle(_:))))
+        }
+        return arr
+    }
+    @objc func handle(_ c: UIKeyCommand) { onKey?(c.input ?? "") }
+}
+
+struct KeyCatcher: UIViewRepresentable {
+    func makeUIView(context: Context) -> KeyUIView {
+        let v = KeyUIView()
+        v.onKey = { KeyBridge.shared.onKey?($0) }
+        DispatchQueue.main.async { v.becomeFirstResponder() }
+        return v
+    }
+    func updateUIView(_ uiView: KeyUIView, context: Context) {
+        if !uiView.isFirstResponder { uiView.becomeFirstResponder() }
     }
 }

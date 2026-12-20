@@ -4,6 +4,7 @@ import UIKit
 struct GalleryView: View {
     @State private var keyword: String = ""
     @State private var filter: String = "全部"
+    @State private var sort: String = "默认"
 
     private let filters = ["全部", "攻击", "防御", "控制", "装备", "功能", "大秦", "三国", "红星"]
     private let columns = [GridItem(.adaptive(minimum: 92), spacing: 12)]
@@ -24,6 +25,12 @@ struct GalleryView: View {
         let k = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         if !k.isEmpty {
             arr = arr.filter { $0.searchKey.contains(k.lowercased()) }
+        }
+        switch sort {
+        case "星级↓": arr.sort { $0.starCount > $1.starCount }
+        case "星级↑": arr.sort { $0.starCount < $1.starCount }
+        case "名字": arr.sort { $0.name < $1.name }
+        default: break
         }
         return arr
     }
@@ -79,6 +86,17 @@ struct GalleryView: View {
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                ForEach(["默认", "星级↓", "星级↑", "名字"], id: \.self) { o in
+                    Button(action: { sort = o }) {
+                        Text("排序 " + o)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(sort == o ? Ink.bg : Ink.paper.opacity(0.8))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(sort == o ? Ink.green : Color.white.opacity(0.07)))
+                    }
+                }
+                Divider().frame(height: 18).background(Color.white.opacity(0.15))
                 ForEach(filters, id: \.self) { f in
                     Button(action: { filter = f }) {
                         Text(f)
