@@ -567,7 +567,8 @@ struct RankUpOverlay: View {
         if v <= 0 { return }
         let a = smooth(v) * fade
         let txt = Text(s).font(.system(size: size, weight: .bold)).foregroundColor(color.opacity(a))
-        g.draw(g.resolve(txt), at: CGPoint(x: x, y: y + (1 - smooth(v)) * 18), anchor: .center)
+        // 安卓是基线对齐，Canvas 用 center，往上抬 0.35 个字高才对得上
+        g.draw(g.resolve(txt), at: CGPoint(x: x, y: y + (1 - smooth(v)) * 18 - size * 0.35), anchor: .center)
     }
 }
 

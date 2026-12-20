@@ -385,7 +385,7 @@ struct TagPanel: View {
                 .buttonStyle(PlainButtonStyle())
                 .padding(.horizontal, 18).padding(.vertical, 10)
             }
-            .frame(width: min(620, UIScreen.main.bounds.width * 0.84), height: UIScreen.main.bounds.height * 0.8)
+            .frame(width: min(620, UIScreen.main.bounds.width * 0.84), height: UIScreen.main.bounds.height * 0.9)
             .background(Color(red: 0.102, green: 0.102, blue: 0.133).opacity(0.98))
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.12), lineWidth: 1))
