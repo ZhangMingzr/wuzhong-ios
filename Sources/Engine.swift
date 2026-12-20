@@ -107,6 +107,7 @@ final class GameEngine: ObservableObject {
     var discard: [Card] = []
     var turnIdx: Int = 0
     var pendingGas: Int = 0
+    private var turnChain: Int = 0
     var aiDelay: Double = 0.85
 
     private var rng: SeededRandom
@@ -190,6 +191,12 @@ final class GameEngine: ObservableObject {
 
     func beginTurn() {
         if gameOver { return }
+        turnChain += 1
+        if turnChain > 60 {
+            log("全场都动不了，强制清掉所有人的控制")
+            for q in players { q.controlled = false; q.ctrlTurns = 0 }
+            turnChain = 0
+        }
         guard let p = currentPlayer() else { return }
         if !p.alive {
             p.dead = true
@@ -287,6 +294,7 @@ final class GameEngine: ObservableObject {
             }
         }
 
+        turnChain = 0
         turnPlayerName = p.name
         self.bump()
         if p.isAI {
