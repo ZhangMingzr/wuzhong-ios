@@ -92,14 +92,9 @@ struct MenuView: View {
 
                     // 右上玩家条
                     HStack(spacing: 0) {
-                        NavigationLink(destination: AccountView()) {
+                        NavigationLink(destination: ProfileView()) {
                             HStack(spacing: 0) {
-                                Circle()
-                                    .fill(avatarColors[account.current.avatar % avatarColors.count])
-                                    .frame(width: 30, height: 30)
-                                    .overlay(Text(String(account.current.name.prefix(1)))
-                                                .font(.system(size: 13, weight: .bold)).foregroundColor(.white))
-                                    .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 1))
+                                AvatarView(size: 30)
                                 Text(RankStore.shorts[rank.tier])
                                     .font(.system(size: 10))
                                     .foregroundColor(Ink.gold)

@@ -14,6 +14,7 @@ struct NetMenuView: View {
     @State private var hostGo = false
     @State private var clientGo = false
     @State private var noWare = false
+    @State private var showInvite = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -43,6 +44,9 @@ struct NetMenuView: View {
         )
         .onDisappear {
             client.stopBrowse()
+        }
+        .sheet(isPresented: $showInvite) {
+            InviteSheet(roomName: "五中装备牌-\(account.current.name)")
         }
     }
 
@@ -125,6 +129,51 @@ struct NetMenuView: View {
 
             Text("房间状态：\(host.status) · 已连 \(host.guests) 个客机")
                 .font(.system(size: 11)).foregroundColor(Ink.dim)
+
+            // 成员表（照安卓 LobbyActivity：列座位、房主可踢人）
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("房间成员 \(1 + host.guests)/\(count)")
+                        .font(.system(size: 12, weight: .bold)).foregroundColor(Ink.paper)
+                    Spacer()
+                    Button { showInvite = true } label: {
+                        Text("邀请好友")
+                            .font(.system(size: 11, weight: .bold)).foregroundColor(Ink.bg)
+                            .padding(.horizontal, 10).frame(height: 24)
+                            .background(Capsule().fill(Ink.green))
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+                HStack(spacing: 6) {
+                    Text("1 号 · \(account.current.name)（房主）")
+                        .font(.system(size: 11)).foregroundColor(Ink.gold)
+                }
+                ForEach(host.seatNames.keys.sorted(), id: \.self) { seat in
+                    let nm = host.seatNames[seat] ?? "玩家 \(seat)"
+                    HStack {
+                        Text("\(seat) 号 · " + nm)
+                            .font(.system(size: 11)).foregroundColor(Ink.paper)
+                        Spacer()
+                        Button {
+                            host.kick(seat: seat)
+                        } label: {
+                            Text("移出")
+                                .font(.system(size: 10, weight: .bold)).foregroundColor(.white)
+                                .padding(.horizontal, 8).frame(height: 20)
+                                .background(Capsule().fill(Ink.red.opacity(0.85)))
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Ink.bg2))
+                }
+                if host.guests < count - 1 {
+                    Text("还空 \(count - 1 - host.guests) 个位置，空位由电脑补")
+                        .font(.system(size: 10)).foregroundColor(Ink.dim)
+                }
+            }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05)))
 
             HStack(spacing: 12) {
                 Button {
@@ -213,6 +262,7 @@ struct NetBattleView: View {
     @State private var skillHandIndex: Int = -1
     @State private var targetCard: Card? = nil
     @State private var targetSkillIndex: Int = -1
+    @State private var recorded = false
 
     private var snap: StateSnap { client.snap }
 
@@ -256,6 +306,14 @@ struct NetBattleView: View {
             defenseSheet
         }
         .onDisappear { client.leave() }
+        .onChange(of: snap.gameOver) { over in
+            guard over, !recorded else { return }
+            recorded = true
+            let win = (snap.winner ?? "") == AccountStore.shared.current.name
+            StatsStore.shared.record(mode: "联机对战", rank: win ? 1 : 2,
+                                     players: max(2, snap.players.count), win: win,
+                                     coins: win ? 10 : 0)
+        }
     }
 
     private var opponents: some View {

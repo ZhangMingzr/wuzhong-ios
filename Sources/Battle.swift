@@ -19,6 +19,7 @@ struct BattleView: View {
     @State private var settleLines: [String] = []
     @State private var settleOpen = true
     @State private var fromBag: [String] = []
+    @State private var rankUpTier: String? = nil
     @AppStorage("strong_fx") private var strongFx: Bool = false
     @AppStorage("card_anim") private var cardAnim: Bool = false
     @AppStorage("fx_master") private var fxMaster: Bool = true
@@ -573,10 +574,12 @@ struct BattleView: View {
         }
 
         var coins = 0
+        var granted = 0
         switch engine.mode {
         case .qin:
             coins = rankPos == 1 ? 200 : (rankPos == 2 ? 80 : (rankPos == 3 ? 40 : 30))
             AccountStore.shared.addCoins(coins)
+            granted = coins
             lines.append("大秦名次：第 \(rankPos) 名，+\(coins) 五中币")
             if win {
                 var skip = fromBag
@@ -594,6 +597,7 @@ struct BattleView: View {
             if win {
                 coins = (n - 1) * 5 * 2
                 AccountStore.shared.addCoins(coins)
+                granted = coins
                 lines.append("+\(coins) 五中币（三国统一，玩法模式双倍）")
                 lines.append("三国用的牌池是大秦专属牌，本局手牌不带回仓库")
             } else {
@@ -604,6 +608,7 @@ struct BattleView: View {
                 let base = (n - 1) * 5
                 coins = engine.mode == .classic ? base : base * 2
                 AccountStore.shared.addCoins(coins)
+                granted = coins
                 lines.append("+\(coins) 五中币" + (engine.mode == .classic ? "" : "（玩法模式双倍）"))
                 var skip = fromBag
                 var got: [String] = []
@@ -636,6 +641,10 @@ struct BattleView: View {
         rl += "\n当前积分 \(after) · 距下一段还差 \(RankStore.seg - after % RankStore.seg) 分"
         lines.append(rl)
         lines.append("当前五中币 \(AccountStore.shared.current.coins)")
+
+        StatsStore.shared.record(mode: engine.mode.title, rank: rankPos, players: n,
+                                 win: win, coins: granted)
+        if tierAfter > tierBefore { rankUpTier = RankStore.tiers[tierAfter] }
 
         settleLines = lines
         for l in lines { engine.log(l.replacingOccurrences(of: "\n", with: " ")) }
@@ -880,6 +889,9 @@ struct BattleView: View {
                             .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.14)))
                     }
                 }
+            }
+            if let t = rankUpTier {
+                RankUpOverlay(tierName: t) { rankUpTier = nil }
             }
         }
     }

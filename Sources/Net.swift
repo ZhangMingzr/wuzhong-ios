@@ -44,6 +44,7 @@ final class NetHost: ObservableObject {
     @Published var status: String = "未开房"
     @Published var connected: Bool = false
     @Published var guests: Int = 0
+    @Published var seatNames: [Int: String] = [:]
 
     private var listener: NWListener?
     private var conns: [Int: NWConnection] = [:]
@@ -103,6 +104,7 @@ final class NetHost: ObservableObject {
                     self?.connected = true
                     self?.guests = self?.conns.count ?? 1
                     self?.status = "已连 \(self?.conns.count ?? 1) 人"
+                    if self?.seatNames[seat] == nil { self?.seatNames[seat] = "玩家 \(seat)" }
                     self?.engine?.log("第 \(seat) 号座位连进来了")
                     self?.engine?.pushState(force: true)
                 case .failed, .cancelled:
@@ -115,8 +117,21 @@ final class NetHost: ObservableObject {
         receive(on: c, seat: seat)
     }
 
+    /// 房主踢人：先通知对方，再断开这个座位
+    func kick(seat: Int) {
+        guard conns[seat] != nil else { return }
+        sendLine("{\"t\":\"kick\"}", seat: seat)
+        let label = seatNames[seat] ?? "第 \(seat) 号座位"
+        engine?.log(label + " 被房主移出房间")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            self?.conns[seat]?.cancel()
+            self?.dropSeat(seat)
+        }
+    }
+
     private func dropSeat(_ seat: Int) {
         conns.removeValue(forKey: seat)
+        seatNames.removeValue(forKey: seat)
         buffers.removeValue(forKey: seat)
         engine?.remoteSeats.remove(seat)
         engine?.remoteSinks.removeValue(forKey: seat)
@@ -160,6 +175,12 @@ final class NetHost: ObservableObject {
               let t = obj["t"] as? String else { return }
         guard let engine = engine else { return }
         switch t {
+        case "hello":
+            let n = (obj["name"] as? String) ?? "玩家 \(seat)"
+            seatNames[seat] = n
+            if seat < engine.players.count { engine.players[seat].name = n }
+            engine.log("\(n) 进入房间（第 \(seat) 号座位）")
+            engine.pushState(force: true)
         case "play":
             let i = obj["i"] as? Int ?? -1
             let s = obj["s"] as? Int ?? -1
@@ -187,6 +208,7 @@ final class NetHost: ObservableObject {
     func stop() {
         for c in conns.values { c.cancel() }
         conns.removeAll()
+        seatNames.removeAll()
         buffers.removeAll()
         listener?.cancel()
         listener = nil
@@ -298,6 +320,7 @@ final class NetClient: ObservableObject {
                 case .ready:
                     self?.connected = true
                     self?.status = "已进入「\(room)」"
+                    self?.send(["t": "hello", "name": AccountStore.shared.current.name])
                 case .failed(let e):
                     self?.connected = false
                     self?.status = "连接失败：\(e.localizedDescription)"
@@ -341,6 +364,17 @@ final class NetClient: ObservableObject {
 
     private func handle(_ text: String) {
         guard let d = text.data(using: .utf8) else { return }
+        if let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+           let t = obj["t"] as? String, t == "kick" || t == "full" {
+            intentionalStop = true
+            if t == "kick" { status = "被房主移出房间了" } else { status = "房间满了，进不去" }
+            conn?.cancel()
+            conn = nil
+            connected = false
+            snap = .empty
+            prompt = nil
+            return
+        }
         let dec = JSONDecoder()
         if let snap = try? dec.decode(StateSnap.self, from: d) {
             self.snap = snap
