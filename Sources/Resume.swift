@@ -128,7 +128,7 @@ extension GameEngine {
             p.virus = sp.virus
             p.dot = sp.dot
             p.dotVal = sp.dotVal
-            p.deathsave = sp.deadsave
+            p.deathsave = sp.deathsave
             p.ondraw = sp.ondraw
             p.sleep = sp.sleep
             p.immuneCtrlTurns = sp.immuneCtrlTurns
