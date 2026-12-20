@@ -202,7 +202,7 @@ struct ModeStartView: View {
 
             Button {
                 engine = GameEngine(mode: mode, playerCount: count)
-                go = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { go = true }
             } label: {
                 Text("开始对局")
                     .font(.system(size: 18, weight: .bold))

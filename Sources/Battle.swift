@@ -361,7 +361,7 @@ struct BattleView: View {
                     Button {
                         let idx = skillPickIndex
                         skillPickCard = nil
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                             beginPlay(index: idx, card: card, skillIndex: si)
                         }
                     } label: {
@@ -396,7 +396,7 @@ struct BattleView: View {
                     let idx = pendingHandIndex
                     let si = targetSkillIndex
                     targetPickCard = nil
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                         engine.humanPlay(handIndex: idx, skillIndex: si, targetIndex: t.index)
                     }
                 } label: {
