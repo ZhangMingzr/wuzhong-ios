@@ -113,7 +113,7 @@ final class NetHost: ObservableObject {
             }
             if isDone {
                 self.connected = false
-                self.reconnectIfNeeded()
+                self.status = "有玩家断开了，房间还开着"
                 return
             }
             self.receive(on: c)
