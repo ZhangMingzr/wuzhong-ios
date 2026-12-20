@@ -93,55 +93,38 @@ struct MenuView: View {
 
 // MARK: - 模式列表
 
-struct GameMode: Identifiable {
-    var id: String
-    var name: String
-    var note: String
-    var ready: Bool
-}
-
 struct ModeListView: View {
-    private let modes: [GameMode] = [
-        GameMode(id: "classic", name: "经典模式", note: "1-6 人对局", ready: false),
-        GameMode(id: "snow", name: "极寒模式", note: "冻结与解冻规则", ready: false),
-        GameMode(id: "grass", name: "操场草坪", note: "草坪战场", ready: false),
-        GameMode(id: "volley", name: "排球场", note: "排球玩法", ready: false),
-        GameMode(id: "crazy", name: "狂轰乱炸", note: "三档难度", ready: false),
-        GameMode(id: "qin", name: "大秦模式（停止维护）", note: "六人单机 · 匈奴循环", ready: false),
-        GameMode(id: "river", name: "河流战争", note: "河流战线", ready: false),
-        GameMode(id: "meeting", name: "四楼大会议室", note: "会议室战场", ready: false),
-        GameMode(id: "sanguo", name: "三国模式", note: "三国专属牌", ready: false)
-    ]
+    private let modes: [ModeKind] = [.classic, .cold, .field, .volley, .chaos, .qin, .river, .sanguo, .meeting]
 
     var body: some View {
         List {
             Section {
-                ForEach(modes) { m in
-                    NavigationLink(destination: ModePlaceholderView(mode: m)) {
+                ForEach(modes, id: \.self) { m in
+                    NavigationLink(destination: ModeStartView(mode: m)) {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(m.name)
+                                Text(m.title)
                                     .font(.system(size: 16, weight: .semibold))
-                                    .foregroundColor(m.ready ? Ink.paper : Ink.dim)
-                                Text(m.note)
+                                    .foregroundColor(Ink.paper)
+                                Text(modeNote(m))
                                     .font(.system(size: 11))
                                     .foregroundColor(Ink.dim)
                             }
                             Spacer()
-                            Text(m.ready ? "可玩" : "开发中")
+                            Text(m.minPlayers >= 6 ? "6 人局" : "\(m.minPlayers)-6 人")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(m.ready ? Ink.green : Ink.dim)
+                                .foregroundColor(Ink.gold)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
                                 .background(
                                     RoundedRectangle(cornerRadius: 5)
-                                        .fill((m.ready ? Ink.green : Ink.dim).opacity(0.15))
+                                        .fill(Ink.gold.opacity(0.15))
                                 )
                         }
                         .padding(.vertical, 4)
                     }
                 }
-                Text("对局引擎正在移植，入口都能点进去，规则没接完的模式会在里面写明原因。")
+                Text("牌堆、回合、出牌、防御、控制、装备、AI 都按安卓源码搬过来了。")
                     .font(.system(size: 11))
                     .foregroundColor(Ink.dim)
             }
@@ -165,32 +148,86 @@ struct ModeListView: View {
     }
 }
 
-struct ModePlaceholderView: View {
-    var mode: GameMode
+func modeNote(_ m: ModeKind) -> String {
+    switch m {
+    case .classic: return "标准牌堆，把对方全打光"
+    case .cold: return "冻结、雪球、冻坏牌"
+    case .field: return "操场大风与足球"
+    case .volley: return "排球来回打"
+    case .chaos: return "四种凳子牌的乱斗"
+    case .qin: return "六人单机 · 秦军与匈奴（停止维护）"
+    case .river: return "河流战线与钓竿"
+    case .sanguo: return "三国专属锦囊"
+    case .meeting: return "清洁用品牌库"
+    }
+}
+
+// 选人数 → 开打
+struct ModeStartView: View {
+    var mode: ModeKind
+    @State private var count: Int = 4
+    @State private var go: Bool = false
+    @State private var engine: GameEngine? = nil
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 18) {
             Spacer()
-            Image(systemName: "hammer.fill")
-                .font(.system(size: 40))
-                .foregroundColor(Ink.gold)
-            Text(mode.name)
-                .font(.system(size: 22, weight: .bold))
+            Text(mode.title)
+                .font(.system(size: 26, weight: .heavy))
                 .foregroundColor(Ink.paper)
-            Text(mode.note)
+            Text(modeNote(mode))
                 .font(.system(size: 13))
                 .foregroundColor(Ink.dim)
-            Text("这个模式的回合与技能结算还没搬过来，先把界面和牌库做完了。")
-                .font(.system(size: 13))
-                .foregroundColor(Ink.paper.opacity(0.7))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
+
+            VStack(spacing: 10) {
+                Text("人数").font(.system(size: 13)).foregroundColor(Ink.dim)
+                HStack(spacing: 8) {
+                    ForEach(Array(mode.minPlayers...6), id: \.self) { n in
+                        Button {
+                            count = n
+                        } label: {
+                            Text("\(n)人")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(count == n ? Ink.bg : Ink.paper)
+                                .frame(width: 56, height: 40)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(count == n ? Ink.gold : Color.white.opacity(0.07))
+                                )
+                        }
+                    }
+                }
+            }
+            .padding(.top, 6)
+
+            Button {
+                engine = GameEngine(mode: mode, playerCount: count)
+                go = true
+            } label: {
+                Text("开始对局")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(Ink.bg)
+                    .frame(width: 220, height: 52)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Ink.gold))
+            }
+            .padding(.top, 10)
+
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle(mode.name)
+        .navigationTitle(mode.title)
         .navigationBarTitleDisplayMode(.inline)
+        .background(
+            Group {
+                if let e = engine {
+                    NavigationLink(destination: BattleView(engine: e), isActive: $go) { EmptyView() }
+                }
+            }
+        )
+        .onAppear {
+            count = max(mode.minPlayers, 4)
+        }
     }
 }
 

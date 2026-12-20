@@ -1,0 +1,547 @@
+import SwiftUI
+import UIKit
+
+// 对局界面：照安卓 GameActivity 的竖屏结构——顶部对手横排、中间战场与日志、底部自己面板与手牌
+struct BattleView: View {
+    @ObservedObject var engine: GameEngine
+    @Environment(\.presentationMode) var presentation
+
+    @State private var skillPickCard: Card? = nil
+    @State private var skillPickIndex: Int = -1
+    @State private var targetPickCard: Card? = nil
+    @State private var targetSkillIndex: Int = -1
+    @State private var showQuitConfirm = false
+
+    var body: some View {
+        ZStack {
+            background
+            VStack(spacing: 6) {
+                opponentRow
+                battleZone
+                myPanel
+                handRow
+                bottomBar
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 6)
+            .padding(.bottom, 4)
+
+            if engine.gameOver { gameOverLayer }
+        }
+        .navigationBarHidden(true)
+        .sheet(item: $skillPickCard) { card in
+            skillSheet(card: card)
+        }
+        .sheet(item: $targetPickCard) { card in
+            targetSheet(card: card)
+        }
+        .sheet(item: $engine.defenseRequest) { req in
+            defenseSheet(req: req)
+        }
+    }
+
+    // MARK: 背景
+
+    private var background: some View {
+        ZStack {
+            Color(red: 0.027, green: 0.043, blue: 0.071).ignoresSafeArea()
+            if let ui = UIImage(named: "menu_bg_classic") {
+                Image(uiImage: ui).resizable().scaledToFill()
+                    .opacity(0.16).ignoresSafeArea()
+            }
+        }
+    }
+
+    // MARK: 对手
+
+    private var opponentRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(engine.players.filter { $0.index != 0 }) { p in
+                    opponentCell(p)
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .frame(height: 74)
+    }
+
+    private func opponentCell(_ p: Player) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 5) {
+                ZStack {
+                    Circle().fill(colorFor(p.colorIndex)).frame(width: 22, height: 22)
+                    Text(String(p.name.prefix(1)))
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white)
+                }
+                Text(p.name)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(p.alive ? Color(red: 0.918, green: 0.949, blue: 1) : Color.gray)
+                if !p.alive {
+                    Text("出局").font(.system(size: 9)).foregroundColor(.gray)
+                }
+            }
+            HStack(spacing: 4) {
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.12)).frame(width: 60, height: 7)
+                    Capsule().fill(Color(red: 0.85, green: 0.29, blue: 0.29))
+                        .frame(width: 60 * p.hpRatio, height: 7)
+                }
+                Text(p.hpText)
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(Color(red: 1, green: 0.42, blue: 0.42))
+            }
+            HStack(spacing: 3) {
+                ForEach(0..<min(p.hand.count, 12), id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(Color.white.opacity(0.22))
+                        .frame(width: 4, height: 8)
+                }
+                if p.hand.count > 12 {
+                    Text("+\(p.hand.count - 12)")
+                        .font(.system(size: 8)).foregroundColor(.white.opacity(0.4))
+                }
+            }
+            statusTags(p)
+        }
+        .padding(6)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color(red: 0.063, green: 0.094, blue: 0.137))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(engine.turnPlayerName == p.name ? Color(red: 0.94, green: 0.48, blue: 0.09) : Color.white.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    private func statusTags(_ p: Player) -> some View {
+        HStack(spacing: 3) {
+            if p.controlled { tag("被控", Color(red: 0.62, green: 0.48, blue: 0.85)) }
+            if p.virus > 0 { tag("病毒\(p.virus)", Color(red: 0.29, green: 0.78, blue: 0.45)) }
+            if p.dot > 0 { tag("红笔\(p.dot)", Color(red: 0.85, green: 0.29, blue: 0.29)) }
+            if p.bonusDmg > 0 { tag("+\(p.bonusDmg)攻", Color(red: 1, green: 0.77, blue: 0.42)) }
+            if p.sleep { tag("睡眠", Color(red: 0.29, green: 0.85, blue: 0.85)) }
+        }
+        .frame(height: 12)
+    }
+
+    private func tag(_ t: String, _ c: Color) -> some View {
+        Text(t)
+            .font(.system(size: 8, weight: .bold))
+            .foregroundColor(c)
+            .padding(.horizontal, 3)
+            .padding(.vertical, 1)
+            .background(RoundedRectangle(cornerRadius: 3).fill(c.opacity(0.18)))
+    }
+
+    // MARK: 战场
+
+    private var battleZone: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text("— 战场 —")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.white.opacity(0.45))
+                Spacer()
+                Text("第 \(engine.roundNo) 轮 · \(engine.turnPlayerName)")
+                    .font(.system(size: 10))
+                    .foregroundColor(.white.opacity(0.4))
+            }
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color(red: 0.043, green: 0.078, blue: 0.12).opacity(0.85))
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
+
+                if let c = engine.battleCard {
+                    HStack(spacing: 10) {
+                        CardFace(card: c, width: 74)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(c.name)
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundColor(Color(red: 0.918, green: 0.949, blue: 1))
+                            Text(c.skillList.first?.text ?? "")
+                                .font(.system(size: 11))
+                                .foregroundColor(.white.opacity(0.7))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        if let d = engine.battleDefenseCard {
+                            CardFace(card: d, width: 56)
+                        }
+                    }
+                    .padding(8)
+                } else {
+                    Text(engine.myTurn ? "轮到你了，点下面的牌出" : "等待 \(engine.turnPlayerName) 行动…")
+                        .font(.system(size: 12))
+                        .foregroundColor(.white.opacity(0.55))
+                }
+            }
+            .frame(height: 118)
+
+            logBox
+        }
+    }
+
+    private var logBox: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(Array(engine.logLines.enumerated()), id: \.offset) { idx, line in
+                        Text(line)
+                            .font(.system(size: 11))
+                            .foregroundColor(.white.opacity(0.82))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .id(idx)
+                    }
+                }
+                .padding(6)
+            }
+            .frame(height: 108)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color(red: 0.043, green: 0.078, blue: 0.12).opacity(0.7))
+            )
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.1), lineWidth: 1))
+            .onChange(of: engine.logLines.count) { _ in
+                if let last = engine.logLines.indices.last {
+                    withAnimation { proxy.scrollTo(last, anchor: .bottom) }
+                }
+            }
+        }
+    }
+
+    // MARK: 自己
+
+    private var myPanel: some View {
+        let p = engine.me
+        return VStack(spacing: 4) {
+            HStack(spacing: 6) {
+                ZStack {
+                    Circle().fill(Color(red: 0.29, green: 0.62, blue: 1)).frame(width: 26, height: 26)
+                    Text("你").font(.system(size: 12, weight: .bold)).foregroundColor(.white)
+                }
+                Text(p.name)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Color(red: 0.918, green: 0.949, blue: 1))
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.12)).frame(width: 120, height: 10)
+                    Capsule().fill(Color(red: 0.29, green: 0.62, blue: 1))
+                        .frame(width: 120 * p.hpRatio, height: 10)
+                    Text(p.hpText)
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.leading, 6)
+                }
+                Spacer()
+                statusTags(p)
+            }
+            if !p.equips.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(Array(p.equips.enumerated()), id: \.offset) { _, eq in
+                            Text("装·" + eq.name)
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundColor(Color(red: 1, green: 0.77, blue: 0.42))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(RoundedRectangle(cornerRadius: 4).fill(Color(red: 1, green: 0.77, blue: 0.42).opacity(0.14)))
+                        }
+                    }
+                }
+                .frame(height: 18)
+            }
+        }
+    }
+
+    // MARK: 手牌
+
+    private var handRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Array(engine.me.hand.enumerated()), id: \.offset) { idx, card in
+                    Button {
+                        tapCard(index: idx, card: card)
+                    } label: {
+                        CardFace(card: card, width: 74)
+                            .opacity(engine.myTurn ? 1 : 0.55)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .frame(height: 128)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.black.opacity(0.35))
+        )
+    }
+
+    // MARK: 底部按钮
+
+    private var bottomBar: some View {
+        HStack(spacing: 10) {
+            Button {
+                showQuitConfirm = true
+            } label: {
+                Text("退出")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.75))
+                    .frame(width: 64, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.08)))
+            }
+
+            Button {
+                engine.passTurn()
+            } label: {
+                Text("不出")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(engine.myTurn ? Color(red: 0.94, green: 0.48, blue: 0.09) : Color.gray.opacity(0.4))
+                    )
+            }
+            .disabled(!engine.myTurn)
+
+            Text("手牌 \(engine.me.hand.count)")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.white.opacity(0.6))
+                .frame(width: 64, height: 40)
+        }
+        .alert(isPresented: $showQuitConfirm) {
+            Alert(title: Text("退出这局？"), message: Text("进度不会保存"),
+                  primaryButton: .destructive(Text("退出")) { presentation.wrappedValue.dismiss() },
+                  secondaryButton: .cancel(Text("继续打")))
+        }
+    }
+
+    // MARK: 出牌交互
+
+    private func tapCard(index: Int, card: Card) {
+        guard engine.myTurn, !engine.gameOver else { return }
+        let actives = card.activeSkillIndexes
+        if actives.isEmpty {
+            engine.log("【\(card.name)】只能防御，不能主动出")
+            return
+        }
+        if actives.count == 1 {
+            beginPlay(index: index, card: card, skillIndex: actives[0])
+        } else {
+            skillPickIndex = index
+            skillPickCard = card
+        }
+    }
+
+    private func beginPlay(index: Int, card: Card, skillIndex: Int) {
+        let skill = card.skillList[skillIndex]
+        if skill.kind == "attack" || skill.kind == "control" {
+            targetSkillIndex = skillIndex
+            targetPickCard = card
+            pendingHandIndex = index
+        } else {
+            engine.humanPlay(handIndex: index, skillIndex: skillIndex, targetIndex: nil)
+        }
+    }
+
+    @State private var pendingHandIndex: Int = -1
+
+    private func skillSheet(card: Card) -> some View {
+        VStack(spacing: 12) {
+            Text(card.name).font(.system(size: 18, weight: .bold))
+            Text("选择技能").font(.system(size: 12)).foregroundColor(.gray)
+            ForEach(Array(card.skillList.enumerated()), id: \.offset) { si, s in
+                if s.kind != "def" {
+                    Button {
+                        let idx = skillPickIndex
+                        skillPickCard = nil
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            beginPlay(index: idx, card: card, skillIndex: si)
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.kindName).font(.system(size: 11, weight: .bold))
+                                .foregroundColor(Color(red: 0.94, green: 0.48, blue: 0.09))
+                            Text(s.text ?? "")
+                                .font(.system(size: 13))
+                                .foregroundColor(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.gray.opacity(0.12)))
+                    }
+                }
+            }
+            Button("取消") { skillPickCard = nil }
+                .foregroundColor(.gray)
+            Spacer()
+        }
+        .padding(18)
+    }
+
+    private func targetSheet(card: Card) -> some View {
+        let targets = engine.players.filter { $0.alive && $0.index != 0 }
+        return VStack(spacing: 12) {
+            Text(card.name).font(.system(size: 18, weight: .bold))
+            Text("选一个目标").font(.system(size: 12)).foregroundColor(.gray)
+            ForEach(targets) { t in
+                Button {
+                    let idx = pendingHandIndex
+                    let si = targetSkillIndex
+                    targetPickCard = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        engine.humanPlay(handIndex: idx, skillIndex: si, targetIndex: t.index)
+                    }
+                } label: {
+                    HStack {
+                        Circle().fill(colorFor(t.colorIndex)).frame(width: 26, height: 26)
+                        Text(t.name).font(.system(size: 15, weight: .semibold))
+                        Spacer()
+                        Text(t.hpText).font(.system(size: 13, weight: .bold))
+                            .foregroundColor(Color(red: 1, green: 0.42, blue: 0.42))
+                    }
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.gray.opacity(0.12)))
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+            Button("取消") { targetPickCard = nil }
+                .foregroundColor(.gray)
+            Spacer()
+        }
+        .padding(18)
+    }
+
+    private func defenseSheet(req: DefenseRequest) -> some View {
+        VStack(spacing: 12) {
+            Text("被攻击！").font(.system(size: 20, weight: .bold))
+            Text("\(req.attackerName) 的【\(req.cardName)】\(req.dmg > 0 ? "造成 \(req.dmg) 点伤害" : "要控你")")
+                .font(.system(size: 13))
+                .foregroundColor(.gray)
+            Text("选牌防御，或点不防").font(.system(size: 12)).foregroundColor(.gray)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(req.validIndexes, id: \.self) { i in
+                        if i < engine.me.hand.count {
+                            Button {
+                                let handIdx = i
+                                engine.defenseRequest = nil
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                                    engine.humanDefend(handIndex: handIdx)
+                                }
+                            } label: {
+                                CardFace(card: engine.me.hand[i], width: 92)
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .frame(height: 158)
+
+            Button {
+                engine.defenseRequest = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    engine.humanDefend(handIndex: nil)
+                }
+            } label: {
+                Text("不防")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.gray))
+            }
+            Spacer()
+        }
+        .padding(18)
+    }
+
+    // MARK: 结算层
+
+    private var gameOverLayer: some View {
+        ZStack {
+            Color.black.opacity(0.78).ignoresSafeArea()
+            VStack(spacing: 16) {
+                Text(engine.winnerName == "你" ? "你赢了" : "\(engine.winnerName ?? "") 赢了")
+                    .font(.system(size: 32, weight: .heavy))
+                    .foregroundColor(engine.winnerName == "你" ? Color(red: 1, green: 0.77, blue: 0.42) : .white)
+                Text("第 \(engine.roundNo) 轮结束")
+                    .font(.system(size: 13))
+                    .foregroundColor(.white.opacity(0.6))
+                HStack(spacing: 12) {
+                    Button {
+                        engine.restartGame()
+                    } label: {
+                        Text("再来一局").font(.system(size: 16, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 130, height: 44)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.94, green: 0.48, blue: 0.09)))
+                    }
+                    Button {
+                        presentation.wrappedValue.dismiss()
+                    } label: {
+                        Text("退出").font(.system(size: 16, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 100, height: 44)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.14)))
+                    }
+                }
+            }
+        }
+    }
+
+    private func colorFor(_ i: Int) -> Color {
+        let colors: [Color] = [
+            Color(red: 0.29, green: 0.62, blue: 1),
+            Color(red: 0.09, green: 0.63, blue: 0.52),
+            Color(red: 0.16, green: 0.5, blue: 0.73),
+            Color(red: 0.56, green: 0.27, blue: 0.68),
+            Color(red: 0.8, green: 0.42, blue: 0.2),
+            Color(red: 0.45, green: 0.55, blue: 0.6)
+        ]
+        return colors[i % colors.count]
+    }
+}
+
+// 牌面
+struct CardFace: View {
+    var card: Card
+    var width: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                if let ui = UIImage(named: CardDB.assetName(card.id)) {
+                    Image(uiImage: ui).resizable().scaledToFill()
+                } else {
+                    Color(red: 0.13, green: 0.16, blue: 0.2)
+                    Text(card.name)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.7))
+                }
+            }
+            .frame(width: width, height: width * 1.5)
+            .clipped()
+            .cornerRadius(6)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.16), lineWidth: 1))
+            HStack(spacing: 1) {
+                ForEach(0..<card.starCount, id: \.self) { _ in
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 6))
+                        .foregroundColor(Color(red: 1, green: 0.77, blue: 0.42))
+                }
+            }
+            .frame(height: 8)
+        }
+    }
+}

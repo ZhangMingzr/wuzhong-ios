@@ -1,0 +1,1120 @@
+import Foundation
+import SwiftUI
+
+// MARK: - 运行时玩家（照安卓 wz.card.com.Player）
+
+final class Player: Identifiable {
+    let index: Int
+    var name: String
+    var isAI: Bool
+    var hp: Int = 10
+    var maxHp: Int = 10
+
+    var hand: [Card] = []
+    var equips: [Card] = []
+
+    var bonusDmg: Int = 0
+    var dmgMul: Int = 1
+    var permPhysBlock: Int = 0
+    var ammo: Int = 0
+    var extraPlays: Int = 0
+
+    var controlled: Bool = false
+    var ctrlTurns: Int = 0
+    var virus: Int = 0
+    var dot: Int = 0
+    var dotVal: Int = 1
+
+    var deathsave: Bool = false
+    var ondraw: Bool = false
+    var sleep: Bool = false
+    var immuneControl: Bool = false
+    var immuneCtrlTurns: Int = 0
+    var roundInvincible: Bool = false
+    var reviveOnce: Bool = false
+
+    var immunoMagic: Int = 0
+    var headphoneMagic: Int = 0
+    var maskMagic: Int = 0
+    var reflectAllMagic: Int = 0
+    var reflectOnce: Bool = false
+
+    var hate: [Int: Int] = [:]
+    var dead: Bool = false
+    var handReset: Bool = false
+    var periodicLeft: Int = 0
+    var periodicCards: Int = 0
+    var periodicTurns: Int = 0
+
+    var tauntBy: Int? = nil
+    var lastPlayed: Card? = nil
+    var lastPlayed2: Card? = nil
+
+    var colorIndex: Int = 0
+    var team: String? = nil
+
+    var id: Int { index }
+
+    init(index: Int, name: String, isAI: Bool, colorIndex: Int) {
+        self.index = index
+        self.name = name
+        self.isAI = isAI
+        self.colorIndex = colorIndex
+    }
+
+    var alive: Bool { !dead && hp > 0 }
+    var hpText: String { "\(max(0, hp))/\(maxHp)" }
+    var hpRatio: CGFloat { maxHp > 0 ? max(0, CGFloat(hp) / CGFloat(maxHp)) : 0 }
+
+    var hasAttackSkill: Bool {
+        hand.contains { $0.activeSkillIndexes.contains { i in $0.skillList[i].kind == "attack" } }
+    }
+}
+
+struct DefenseRequest: Identifiable {
+    let id = UUID()
+    var attackerName: String
+    var cardName: String
+    var dmg: Int
+    var ele: String
+    var isControl: Bool
+    var validIndexes: [Int]
+}
+
+// MARK: - 引擎
+
+final class GameEngine: ObservableObject {
+    @Published var tick: Int = 0
+    @Published var logLines: [String] = []
+    @Published var gameOver: Bool = false
+    @Published var winnerName: String? = nil
+    @Published var battleCard: Card? = nil
+    @Published var battleDefenseCard: Card? = nil
+    @Published var defenseRequest: DefenseRequest? = nil
+    @Published var myTurn: Bool = false
+    @Published var busy: Bool = false
+    @Published var roundNo: Int = 1
+    @Published var turnPlayerName: String = ""
+
+    let mode: ModeKind
+    private(set) var players: [Player] = []
+    var deck: [Card] = []
+    var discard: [Card] = []
+    var turnIdx: Int = 0
+    var pendingGas: Int = 0
+    var aiDelay: Double = 0.85
+
+    private var rng: SeededRandom
+    private var pendingDefenseResume: (() -> Void)? = nil
+
+    init(mode: ModeKind, playerCount: Int) {
+        self.mode = mode
+        self.rng = SeededRandom(seed: UInt64(Date().timeIntervalSince1970 * 1000))
+        let count = max(2, playerCount)
+        let aiNames = ["钢筋甲", "蓝精灵", "小红", "烈焰鸟", "铁管生"]
+        players.append(Player(index: 0, name: "你", isAI: false, colorIndex: 0))
+        for i in 1..<count {
+            let n = aiNames[(i - 1) % aiNames.count]
+            players.append(Player(index: i, name: n, isAI: true, colorIndex: i))
+        }
+        startNewGame()
+    }
+
+    // MARK: 开局
+
+    func restartGame() {
+        startNewGame()
+    }
+
+    private func startNewGame() {
+        deck = DeckBuilder.build(mode: mode, seed: UInt64(Date().timeIntervalSince1970 * 1000))
+        discard.removeAll()
+        logLines.removeAll()
+        turnIdx = 0
+        roundNo = 1
+        gameOver = false
+        winnerName = nil
+
+        log("【\(mode.title)】牌堆 \(deck.count) 张，\(players.count) 人对局")
+        for p in players {
+            p.hp = p.maxHp
+            p.dead = false
+            p.hand.removeAll()
+            p.equips.removeAll()
+            draw(p, 10)
+        }
+        beginTurn()
+    }
+
+    private func bump() { tick += 1 }
+
+    func log(_ t: String) {
+        logLines.append(t)
+        if logLines.count > 400 { logLines.removeFirst(logLines.count - 400) }
+        bump()
+    }
+
+    // MARK: 牌堆
+
+    private func drawFromDeck() -> Card? {
+        if deck.isEmpty {
+            if discard.isEmpty { return nil }
+            deck = discard.shuffled()
+            discard.removeAll()
+            log("弃牌堆洗回牌堆")
+        }
+        return deck.popLast()
+    }
+
+    func draw(_ p: Player, _ n: Int) {
+        var i = 0
+        while i < n {
+            guard let c = drawFromDeck() else { break }
+            if c.id == "sanguimaolu" { }
+            p.hand.append(c)
+            i += 1
+        }
+    }
+
+    private func removeFromHand(_ p: Player, _ idx: Int) -> Card? {
+        guard idx >= 0 && idx < p.hand.count else { return nil }
+        return p.hand.remove(at: idx)
+    }
+
+    // MARK: 回合流程
+
+    func beginTurn() {
+        if gameOver { return }
+        guard let p = currentPlayer() else { return }
+        if !p.alive {
+            p.dead = true
+            nextTurn()
+            return
+        }
+
+        // 一次性状态
+        p.immuneControl = p.immuneCtrlTurns > 0
+        p.roundInvincible = false
+        p.busyReset()
+
+        // 疫苗清负面
+        if p.immunoMagic > 0 && (p.virus > 0 || p.dot > 0 || p.sleep || p.controlled) {
+            p.virus = 0
+            p.dot = 0
+            p.sleep = false
+            p.controlled = false
+            log("\(p.name)疫苗清除了身上所有负面状态！")
+        }
+
+        // 隔夜冰红茶的屁
+        if pendingGas > 0 {
+            let gas = pendingGas
+            pendingGas = 0
+            log("隔夜冰红茶的屁炸开了，对所有人造成\(gas)点魔法伤害！")
+            for v in players where v.alive {
+                _ = applyDamage(target: v, source: p, rawDmg: gas, ele: "magic", isAOE: true)
+            }
+            if gameOver { return }
+        }
+
+        // 红笔
+        if p.dot > 0 {
+            p.hp = max(0, p.hp - max(1, p.dotVal))
+            p.dot -= 1
+            log("\(p.name)红笔-\(max(1, p.dotVal))")
+            if p.hp <= 0 { killPlayer(p, by: "红笔") ; if gameOver { return } }
+        }
+        // 病毒
+        if p.virus > 0 {
+            p.hp = max(0, p.hp - 1)
+            p.virus -= 1
+            log("\(p.name)病毒发作-1")
+            if p.hp <= 0 { killPlayer(p, by: "病毒"); if gameOver { return } }
+        }
+
+        // 免疫装备倒计时
+        if p.immunoMagic > 0 {
+            p.immunoMagic -= 1
+            if p.immunoMagic == 0 {
+                removeEquip(p, eq: "immuno_magic")
+                log("\(p.name)的疫苗过期了")
+            }
+        }
+        if p.headphoneMagic > 0 { p.headphoneMagic -= 1 }
+        if p.maskMagic > 0 { p.maskMagic -= 1 }
+
+        // 睡醒
+        if p.sleep { p.sleep = false }
+
+        // 被控
+        if p.controlled {
+            p.ctrlTurns -= 1
+            if p.ctrlTurns <= 0 {
+                p.controlled = false
+                log("\(p.name)的控制解除了")
+            } else {
+                log("\(p.name)被控住了，这回合出不了牌")
+                nextTurn()
+                return
+            }
+        }
+
+        // 鸿合管家：轮到自己把手牌重置到 10 张
+        if p.handReset && p.hand.count > 10 {
+            while p.hand.count > 10 { discard.append(p.hand.removeLast()) }
+            log("\(p.name)的鸿合管家把手牌压回 10 张")
+        }
+
+        // 补牌到 10
+        if p.hand.count < 10 {
+            let need = 10 - p.hand.count
+            draw(p, need)
+            log("\(p.name)补牌 \(need) 张，手牌 \(p.hand.count) 张")
+        }
+
+        // 周期摸牌
+        if p.periodicTurns > 0 {
+            p.periodicLeft -= 1
+            if p.periodicLeft <= 0 {
+                draw(p, p.periodicCards)
+                p.periodicLeft = p.periodicTurns
+                log("\(p.name)的大垃圾桶自动摸了 \(p.periodicCards) 张")
+            }
+        }
+
+        turnPlayerName = p.name
+        bump()
+        if p.isAI {
+            myTurn = false
+            busy = true
+            schedule(after: aiDelay) { self.aiTurn(p) }
+        } else {
+            myTurn = true
+            busy = false
+            bump()
+        }
+    }
+
+    func nextTurn() {
+        if gameOver { return }
+        if players.filter({ $0.alive }).isEmpty {
+            gameOver = true
+            bump()
+            return
+        }
+        var guard = 0
+        repeat {
+            turnIdx = (turnIdx + 1) % players.count
+            if turnIdx == 0 { roundNo += 1 }
+            guard += 1
+        } while !players[turnIdx].alive && guard < players.count * 3
+
+        battleCard = nil
+        battleDefenseCard = nil
+        busy = false
+        beginTurn()
+    }
+
+    func currentPlayer() -> Player? {
+        guard turnIdx >= 0 && turnIdx < players.count else { return nil }
+        return players[turnIdx]
+    }
+
+    var me: Player { players[0] }
+
+    private func schedule(after: Double, _ block: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + after, execute: block)
+    }
+
+    // MARK: 出牌（人类）
+
+    func humanPlay(handIndex: Int, skillIndex: Int, targetIndex: Int?) {
+        guard !gameOver, myTurn, !busy else { return }
+        let p = me
+        guard p.alive, handIndex >= 0, handIndex < p.hand.count else { return }
+        guard !p.controlled else { log("你被控住了，不能主动出牌"); return }
+        let card = p.hand[handIndex]
+        guard skillIndex >= 0, skillIndex < card.skillList.count else { return }
+        let skill = card.skillList[skillIndex]
+        guard skill.kind != "def" else { log("这张牌只能用来防御"); return }
+
+        removeFromHand(p, handIndex)
+        p.lastPlayed2 = p.lastPlayed
+        p.lastPlayed = card
+        myTurn = false
+        busy = true
+        battleCard = card
+        battleDefenseCard = nil
+        log("你打出【\(card.name)】：\(skill.text ?? "")")
+        bump()
+
+        switch skill.kind {
+        case "attack":
+            guard let ti = targetIndex, ti < players.count, players[ti].alive else {
+                // 没有目标（全灭），直接进下一人
+                finishPlay(p)
+                return
+            }
+            let target = players[ti]
+            dealAttack(attacker: p, defender: target, card: card, skill: skill) {
+                self.finishPlay(p)
+            }
+        case "control":
+            guard let ti = targetIndex, ti < players.count, players[ti].alive else {
+                finishPlay(p)
+                return
+            }
+            resolveControl(attacker: p, target: players[ti], card: card, skill: skill) {
+                self.finishPlay(p)
+            }
+        case "equip":
+            applyEquip(p, card: card, skill: skill)
+            schedule(after: 0.6) { self.finishPlay(p) }
+        default:
+            resolveFunc(p, card: card, skill: skill) {
+                self.finishPlay(p)
+            }
+        }
+    }
+
+    func passTurn() {
+        guard !gameOver, myTurn, !busy else { return }
+        log("你选择不出牌")
+        myTurn = false
+        busy = true
+        schedule(after: 0.35) { self.nextTurn() }
+    }
+
+    private func finishPlay(_ p: Player) {
+        if gameOver { return }
+        discard.append(battleCard ?? p.lastPlayed ?? Card(id: "none", name: "?", stars: 1, skills: []))
+        // 补牌：手上不足 3 张直接补到 10 张
+        if p.hand.count < 3 {
+            draw(p, 10 - p.hand.count)
+            log("\(p.name)手牌不足3张，直接补牌到\(p.hand.count)张")
+        }
+        if p.extraPlays > 0 {
+            p.extraPlays -= 1
+            log("\(p.name)还能多出一张牌（剩余\(p.extraPlays)次）")
+            battleCard = nil
+            busy = false
+            if p.isAI {
+                schedule(after: 0.6) { self.aiTurn(p) }
+            } else {
+                myTurn = true
+                bump()
+            }
+            return
+        }
+        busy = true
+        bump()
+        schedule(after: 1.0) {
+            self.battleCard = nil
+            self.battleDefenseCard = nil
+            self.bump()
+            self.schedule(after: 0.3) { self.nextTurn() }
+        }
+    }
+
+    // MARK: 攻击与防御
+
+    private func baseDamage(attacker: Player, defender: Player, skill: Skill) -> Int {
+        var dmg = skill.i(skill.val) + attacker.bonusDmg
+        if skill.b(skill.half) { dmg = max(1, defender.hp / 2) }
+        if skill.b(skill.quarter) { dmg = max(1, defender.hp / 4) }
+        if attacker.dmgMul > 1 { dmg *= attacker.dmgMul }
+        return max(0, dmg)
+    }
+
+    private func dealAttack(attacker: Player, defender: Player, card: Card, skill: Skill, completion: @escaping () -> Void) {
+        var dmg = baseDamage(attacker: attacker, defender: defender, skill: skill)
+        let ele = skill.ele ?? "phys"
+        let isTrue = skill.b(skill.trueDmg)
+        var eleKey = ele
+        if isTrue { eleKey = "true" }
+
+        // 分裂（粉笔 aoe>=2）：对目标分裂次数内连续命中，这里按次数逐次结算
+        let hits = max(1, skill.i(skill.multiHit))
+
+        func hitOnce(_ remaining: Int) {
+            if gameOver || !defender.alive || !attacker.alive {
+                completion()
+                return
+            }
+            promptDefense(defender: defender, attacker: attacker, card: card, dmg: dmg, ele: eleKey, isControl: false) { defCard, defSkill in
+                var finalDmg = dmg
+                var controlled = false
+                if let dc = defCard, let ds = defSkill {
+                    self.battleDefenseCard = dc
+                    self.discard.append(dc)
+                    log("\(defender.name)用【\(dc.name)】防御")
+                    if ds.defMode == "dodge" {
+                        finalDmg = 0
+                        log("\(defender.name)完全闪避了这次攻击")
+                    } else if ds.b(skill.dismantle) {
+                        finalDmg = 0
+                        log("\(defender.name)拆掉了这张攻击牌")
+                    } else if ds.b(skill.reflectPhys) {
+                        finalDmg = 0
+                        let back = ds.i(skill.reflectVal)
+                        log("\(defender.name)反打 \(back) 点物理伤害")
+                        _ = self.applyDamage(target: attacker, source: defender, rawDmg: back, ele: "phys", isAOE: false)
+                    } else if let eb = ds.eleBlock, eb == ele && eb != "control" {
+                        finalDmg = 0
+                        log("\(defender.name)免疫了这次\(ele == "magic" ? "魔法" : "物理")伤害")
+                    } else if let block = ds.blockOrNil(), block > 0 {
+                        finalDmg = max(0, dmg - block)
+                        log("\(defender.name)格挡 \(block) 点，剩 \(finalDmg)")
+                    } else if ds.b(skill.transferAll) || ds.b(skill.shieldBy) || ds.b(skill.randomTransfer) {
+                        finalDmg = 0
+                        let others = self.players.filter { $0.alive && $0.index != defender.index && $0.index != attacker.index }
+                        if let t = others.max(by: { $0.hp < $1.hp }) {
+                            log("\(defender.name)把伤害转给了\(t.name)")
+                            _ = self.applyDamage(target: t, source: attacker, rawDmg: dmg, ele: ele, isAOE: false)
+                        }
+                    } else if ds.b(skill.destroyOnDef) {
+                        finalDmg = 0
+                        if !attacker.hand.isEmpty {
+                            let i = Int.random(in: 0..<attacker.hand.count)
+                            let c = attacker.hand.remove(at: i)
+                            self.discard.append(c)
+                            log("\(defender.name)打碎了\(attacker.name)的【\(c.name)】")
+                        }
+                    } else if ds.b(skill.keepDef) {
+                        log("\(defender.name)的防御牌保留")
+                    }
+                    _ = controlled
+                }
+                if finalDmg > 0 {
+                    let landed = self.applyDamage(target: defender, source: attacker, rawDmg: finalDmg, ele: isTrue ? "true" : ele, isAOE: hits > 1)
+                    if landed > 0 { self.applyHitExtras(attacker: attacker, defender: defender, skill: skill) }
+                }
+                // 命中后附带控制
+                if defender.alive && !gameOver && (skill.b(skill.withControl) || skill.b(skill.control)) {
+                    self.applyControl(attacker: attacker, target: defender, turns: skill.ctrlTurns ?? 1)
+                }
+                if remaining > 1 {
+                    self.schedule(after: 0.5) { hitOnce(remaining - 1) }
+                } else {
+                    if skill.b(skill.allOthers) {
+                        for t in self.players where t.alive && t.index != attacker.index && t.index != defender.index {
+                            let d = self.baseDamage(attacker: attacker, defender: t, skill: skill)
+                            _ = self.applyDamage(target: t, source: attacker, rawDmg: d, ele: ele, isAOE: true)
+                        }
+                    }
+                    self.schedule(after: 0.4) { completion() }
+                }
+            }
+        }
+        hitOnce(hits)
+    }
+
+    private func promptDefense(defender: Player, attacker: Player, card: Card, dmg: Int, ele: String, isControl: Bool, completion: @escaping (Card?, Skill?) -> Void) {
+        if gameOver || !defender.alive { completion(nil, nil); return }
+        let valid = validDefenseIndexes(defender: defender, ele: ele, isControl: isControl)
+        if defender.isAI {
+            if let idx = aiPickDefense(defender: defender, valid: valid, dmg: dmg) {
+                let c = defender.hand[idx]
+                let s = c.skillList.filter { $0.kind == "def" }.first
+                defender.hand.remove(at: idx)
+                completion(c, s)
+            } else {
+                completion(nil, nil)
+            }
+            return
+        }
+        if valid.isEmpty {
+            log("你没有能挡的牌，硬吃这一下")
+            completion(nil, nil)
+            return
+        }
+        var d = dmg
+        if ele == "true" { d = dmg }
+        defenseRequest = DefenseRequest(attackerName: attacker.name, cardName: card.name, dmg: d, ele: ele, isControl: isControl, validIndexes: valid)
+        pendingDefenseResume = { completion(nil, nil) }
+        self.pendingDefenseHandler = completion
+        bump()
+    }
+
+    private var pendingDefenseHandler: ((Card?, Skill?) -> Void)? = nil
+
+    func humanDefend(handIndex: Int?) {
+        guard let handler = pendingDefenseHandler else { return }
+        defenseRequest = nil
+        pendingDefenseHandler = nil
+        if let idx = handIndex, idx >= 0, idx < me.hand.count {
+            let c = me.hand.remove(at: idx)
+            let s = c.skillList.filter { $0.kind == "def" }.first
+            bump()
+            handler(c, s)
+        } else {
+            log("你选择了不防御")
+            bump()
+            handler(nil, nil)
+        }
+    }
+
+    func validDefenseIndexes(defender: Player, ele: String, isControl: Bool) -> [Int] {
+        var out: [Int] = []
+        for (i, c) in defender.hand.enumerated() {
+            let defs = c.skillList.filter { $0.kind == "def" }
+            if defs.isEmpty { continue }
+            let ok = defs.contains { s in
+                if s.defMode == "dodge" { return true }
+                if isControl { return false }
+                if s.b(skill_electraTrue) { return false }
+                if s.defMode == "special_vaccine" { return ele == "magic" }
+                if let eb = s.eleBlock, eb == "control" { return false }
+                if ele == "true" { return false }
+                if let eb = s.eleBlock, eb == ele { return true }
+                if let only = s.defOnly, only != ele { return false }
+                if let block = s.dmg, block > 0 { return true }
+                if s.b(s.reflectPhys) || s.b(s.transferAll) || s.b(s.shieldBy) || s.b(s.dismantle) { return true }
+                return s.eleBlock == nil && s.defOnly == nil && (s.dmg == nil) && false
+            }
+            if ok { out.append(i) }
+        }
+        return out
+    }
+
+    private let skill_electraTrue = false
+
+    private func aiPickDefense(defender: Player, valid: [Int], dmg: Int) -> Int? {
+        guard !valid.isEmpty else { return nil }
+        // 优先闪避（不掉血），其次格挡值高的
+        var best: Int? = nil
+        var bestScore = -1
+        for i in valid {
+            let c = defender.hand[i]
+            guard let s = c.skillList.filter({ $0.kind == "def" }).first else { continue }
+            var score = 1
+            if s.defMode == "dodge" { score = 3 }
+            if let b = s.dmg, b > 0 { score = b >= dmg ? 4 : 2 }
+            if s.b(s.reflectPhys) { score = 5 }
+            if score > bestScore { bestScore = score; best = i }
+        }
+        return best
+    }
+
+    // MARK: 控制
+
+    func resolveControl(attacker: Player, target: Player, card: Card, skill: Skill, completion: @escaping () -> Void) {
+        if target.immuneControl || target.immuneCtrlTurns > 0 {
+            log("\(target.name)免疫了控制")
+            completion()
+            return
+        }
+        promptDefense(defender: target, attacker: attacker, card: card, dmg: 0, ele: "control", isControl: true) { defCard, _ in
+            if let dc = defCard {
+                self.battleDefenseCard = dc
+                self.discard.append(dc)
+                self.log("\(target.name)用【\(dc.name)】挡下了控制")
+            } else {
+                self.applyControl(attacker: attacker, target: target, turns: max(1, skill.ctrlTurns ?? 1))
+            }
+            self.schedule(after: 0.4) { completion() }
+        }
+    }
+
+    private func applyControl(attacker: Player, target: Player, turns: Int) {
+        if target.immuneControl || target.immuneCtrlTurns > 0 {
+            log("\(target.name)免疫了控制")
+            return
+        }
+        target.controlled = true
+        target.ctrlTurns = max(target.ctrlTurns, turns)
+        log("\(target.name)被控 \(turns) 回合")
+        // 铜线圈子断裂
+        bump()
+    }
+
+    // MARK: 伤害
+
+    @discardableResult
+    func applyDamage(target: Player, source: Player?, rawDmg: Int, ele: String, isAOE: Bool) -> Int {
+        if gameOver || !target.alive || rawDmg <= 0 { return 0 }
+        var dmg = rawDmg
+
+        // 尺子碎片：挡下并原样反弹一次
+        if target.reflectOnce {
+            target.reflectOnce = false
+            log("\(target.name)的尺子碎片挡下并反打 \(dmg) 点")
+            if let s = source { _ = applyDamage(target: s, source: target, rawDmg: dmg, ele: ele, isAOE: false) }
+            return 0
+        }
+        // 屁转魔法
+        if target.reflectAllMagic > 0 && ele == "magic" {
+            target.reflectAllMagic -= 1
+            log("\(target.name)免疫了魔法，把伤害转成屁打给其他人")
+            for t in players where t.alive && t.index != target.index {
+                _ = applyDamage(target: t, source: target, rawDmg: dmg, ele: "magic", isAOE: true)
+            }
+            return 0
+        }
+        if target.roundInvincible {
+            log("\(target.name)本回合无敌，伤害无效")
+            return 0
+        }
+        if ele == "magic" {
+            if target.immunoMagic > 0 { log("\(target.name)疫苗免疫了魔法伤害"); return 0 }
+            if target.headphoneMagic > 0 { log("\(target.name)耳机免疫了魔法伤害"); return 0 }
+            if target.maskMagic > 0 { target.maskMagic -= 1; log("\(target.name)口罩免疫了魔法伤害"); return 0 }
+        }
+        if ele == "phys" {
+            // 猪鼻子这类装备的物理防御
+            var block = target.equips.reduce(0) { $0 + (physBlockOf($1)) }
+            block += target.permPhysBlock
+            if block > 0 {
+                let used = min(block, dmg)
+                dmg -= used
+                log("\(target.name)的物理防御抵消 \(used) 点，剩 \(dmg)")
+            }
+        }
+        // 免疫魔法（3470卫士）
+        if ele == "magic" {
+            if target.equips.contains(where: { $0.skillList.contains { $0.eq == "admin_guard" } }) {
+                log("\(target.name)的370卫士挡住了魔法")
+                return 0
+            }
+        }
+
+        if dmg <= 0 { return 0 }
+
+        target.hp = max(0, target.hp - dmg)
+        if let s = source { target.hate[s.index, default: 0] += dmg }
+        log("\(target.name)受到 \(dmg) 点\(eleName(ele))伤害，剩 \(max(0, target.hp))")
+
+        // 竹节蛇：挨打摸一张
+        if target.ondraw {
+            draw(target, 1)
+            target.ondraw = false
+            removeEquip(target, eq: "ondraw")
+            log("\(target.name)的竹节蛇摸了一张")
+        }
+        // 免死
+        if target.hp <= 0 {
+            if target.reviveOnce {
+                target.reviveOnce = false
+                target.hp = target.maxHp
+                log("\(target.name)的司母戒顶触发，满血复活！")
+            } else if target.deadsave {
+                target.deadsave = false
+                target.hp = 1
+                removeEquip(target, eq: "deathsave")
+                log("\(target.name)的免死护符挡下了致命伤，回到 1 血")
+            }
+        }
+        if target.hp <= 0 { killPlayer(target, by: "伤害") }
+        checkWin()
+        bump()
+        return dmg
+    }
+
+    private func eleName(_ e: String) -> String {
+        switch e {
+        case "magic": return "魔法"
+        case "true": return "真实"
+        default: return "物理"
+        }
+    }
+
+    private func physBlockOf(_ card: Card) -> Int {
+        var n = 0
+        for s in card.skillList {
+            if let v = s.physBlockVal { n += v }
+        }
+        return n
+    }
+
+    private func applyHitExtras(attacker: Player, defender: Player, skill: Skill) {
+        if skill.b(skill_virus) {
+            defender.virus += 1
+            log("\(defender.name)感染了新冠")
+        }
+        if let d = skill.dot, let v = d.val, let t = d.turns {
+            defender.dot += t
+            defender.dotVal = v
+            log("\(defender.name)中了红笔，持续 \(t) 回合 -\(v)")
+        }
+        if skill.b(skill_destroyHand) && !defender.hand.isEmpty {
+            let i = Int.random(in: 0..<defender.hand.count)
+            let c = defender.hand.remove(at: i)
+            discard.append(c)
+            log("\(defender.name)被打碎一张手牌【\(c.name)】")
+        }
+        if skill.b(skill_steal) && !defender.hand.isEmpty {
+            let n = max(1, skill.i(skill.stealCount))
+            for _ in 0..<n where !defender.hand.isEmpty {
+                let i = Int.random(in: 0..<defender.hand.count)
+                let c = defender.hand.remove(at: i)
+                attacker.hand.append(c)
+                log("\(attacker.name)偷走了\(defender.name)的【\(c.name)】")
+            }
+        }
+        if skill.i(skill.drawOnHit) > 0 {
+            draw(attacker, skill.i(skill.drawOnHit))
+            log("\(attacker.name)命中后摸了 \(skill.i(skill.drawOnHit)) 张")
+        }
+        if skill.b(skill_sweep) && !defender.hand.isEmpty {
+            let n = max(1, skill.i(skill.sweepCount))
+            for _ in 0..<n where !defender.hand.isEmpty {
+                let i = Int.random(in: 0..<defender.hand.count)
+                let c = defender.hand.remove(at: i)
+                discard.append(c)
+                log("\(defender.name)的【\(c.name)】被扫飞")
+            }
+        }
+    }
+
+    private let skill_virus = true
+    private let skill_destroyHand = true
+    private let skill_steal = true
+    private let skill_sweep = true
+
+    private func killPlayer(_ p: Player, by: String) {
+        if !p.alive { return }
+        p.dead = true
+        p.hp = 0
+        let cards = p.hand
+        p.hand.removeAll()
+        discard.append(contentsOf: cards)
+        log("\(p.name)出局了（\(by)）")
+        checkWin()
+    }
+
+    func checkWin() {
+        if gameOver { return }
+        let alive = players.filter { $0.alive }
+        if alive.count <= 1 {
+            gameOver = true
+            winnerName = alive.first?.name
+            if let w = winnerName, alive.first?.index == 0 {
+                log("你赢了！")
+            } else {
+                log("\(winnerName ?? "无人")赢了这一局")
+            }
+            bump()
+        }
+    }
+
+    // MARK: 装备
+
+    private func applyEquip(_ p: Player, card: Card, skill: Skill) {
+        p.equips.append(card)
+        switch skill.eq {
+        case "ondraw": p.ondraw = true
+        case "deathsave": p.deadsave = true
+        case "bonusdmg": p.bonusDmg += skill.i(skill.val)
+        case "immuno_magic": p.immunoMagic = skill.i(skill.turns)
+        default: break
+        }
+        if let v = skill.physBlockVal, v > 0 { log("\(p.name)物理防御 +\(v)") }
+        if skill.b(skill.equipImmuneCtrl) { p.immuneCtrlTurns = 99 }
+        if let mul = skill.permDmgMul, mul > 1 { p.dmgMul = mul }
+        log("【\(card.name)】装备到\(p.name)的场上")
+        bump()
+    }
+
+    private func removeEquip(_ p: Player, eq: String) {
+        if let i = p.equips.firstIndex(where: { $0.skillList.contains { $0.eq == eq } }) {
+            let c = p.equips.remove(at: i)
+            discard.append(c)
+        }
+    }
+
+    // MARK: 功能牌
+
+    func resolveFunc(_ p: Player, card: Card, skill: Skill, completion: @escaping () -> Void) {
+        var lines: [String] = []
+
+        if let heal = skill.heal, heal > 0 {
+            let amount = heal >= 99 ? p.maxHp : heal
+            let before = p.hp
+            p.hp = min(p.maxHp, p.hp + amount)
+            lines.append("回了 \(p.hp - before) 血（\(p.hp)/\(p.maxHp)）")
+        }
+        if let n = skill.draw, n > 0 {
+            draw(p, n)
+            lines.append("摸了 \(n) 张")
+        }
+        if let n = skill.ammo, n > 0 {
+            p.ammo += n
+            lines.append("弹药 +\(n)")
+        }
+        if skill.b(skill.sleep) {
+            p.sleep = true
+            lines.append("进入睡眠，这回合不会被打")
+        }
+        if skill.b(skill.immuneControl) {
+            p.immuneControl = true
+            lines.append("本回合免疫控制")
+        }
+        if skill.b(skill.roundInvincible) {
+            p.roundInvincible = true
+            lines.append("本回合免疫所有伤害")
+        }
+        if let n = skill.selfDodge, n > 0 {
+            p.roundInvincible = true
+            lines.append("接下来 \(n) 回合免疫伤害")
+        }
+        if skill.b(skill.clearControl) {
+            p.controlled = false
+            p.ctrlTurns = 0
+            lines.append("化解了身上的控制")
+        }
+        if skill.b(skill.takeBack), let last = p.lastPlayed {
+            p.hand.append(last)
+            lines.append("拿回了【\(last.name)】")
+        }
+        if let n = skill.extraPlays, n > 0 {
+            p.extraPlays += n
+            lines.append("额外出牌 +\(n)")
+        }
+        if let n = skill.permDmgUp, n > 0 {
+            p.bonusDmg += n
+            lines.append("永久伤害 +\(n)")
+        }
+        if let n = skill.permPhysBlockUp, n > 0 {
+            p.permPhysBlock += n
+            lines.append("永久物理防御 +\(n)")
+        }
+        if let n = skill.maxHpSet, n > 0 {
+            p.maxHp = n
+            p.hp = min(p.hp, p.maxHp)
+            lines.append("血上限设为 \(n)")
+        }
+        if skill.b(skill.handReset) {
+            p.handReset = true
+            lines.append("以后每轮开始手牌重置到 10 张")
+        }
+        if let t = skill.periodicDrawTurns, let c = skill.periodicDrawCards, t > 0 {
+            p.periodicTurns = t
+            p.periodicCards = c
+            p.periodicLeft = t
+            lines.append("每 \(t) 回合自动摸 \(c) 张")
+        }
+        if skill.b(skill.infectAll) {
+            for t in players where t.alive && t.index != p.index {
+                t.virus += 1
+            }
+            lines.append("除自己外所有人感染新冠")
+        }
+        if let n = skill.selfImmunoMagic, n > 0 {
+            p.immunoMagic = n
+            lines.append("\(n) 回合免疫魔法")
+        }
+        if skill.b(skill.taunt) {
+            for t in players where t.alive && t.index != p.index {
+                t.tauntBy = p.index
+            }
+            lines.append("其他人下次只能打自己")
+        }
+        if skill.b(skill.killDirect) {
+            let others = players.filter { $0.alive && $0.index != p.index }
+            if let t = others.min(by: { $0.hp < $1.hp }) {
+                log("铲车直接铲向\(t.name)，挡不住！")
+                killPlayer(t, by: "铲车")
+            }
+            lines.append("直接铲死一人")
+        }
+        if skill.b(skill.stealCard) && !players.filter({ $0.alive && $0.index != p.index }).isEmpty {
+            let others = players.filter { $0.alive && $0.index != p.index }
+            if let t = others.randomElement(), !t.hand.isEmpty {
+                let i = Int.random(in: 0..<t.hand.count)
+                let c = t.hand.remove(at: i)
+                p.hand.append(c)
+                lines.append("偷走了\(t.name)的【\(c.name)】")
+            }
+        }
+        if skill.b(skill.sweepHand) || skill.b(skill.sweepAway) {
+            let others = players.filter { $0.alive && $0.index != p.index && !$0.hand.isEmpty }
+            if let t = others.randomElement() {
+                let i = Int.random(in: 0..<t.hand.count)
+                let c = t.hand.remove(at: i)
+                discard.append(c)
+                lines.append("吹飞了\(t.name)的【\(c.name)】")
+            }
+        }
+        if let n = skill.forceDiscard, n > 0 {
+            let others = players.filter { $0.alive && $0.index != p.index }
+            if let t = others.randomElement() {
+                for _ in 0..<n where !t.hand.isEmpty {
+                    let i = Int.random(in: 0..<t.hand.count)
+                    let c = t.hand.remove(at: i)
+                    discard.append(c)
+                    lines.append("\(t.name)被迫弃掉【\(c.name)】")
+                }
+            }
+        }
+        if skill.b(skill.randomStatus) {
+            let roll = Int.random(in: 0..<3)
+            switch roll {
+            case 0: p.virus += 1; lines.append("随机到新冠感染")
+            case 1: p.dot += 2; p.dotVal = 1; lines.append("随机到红笔持续伤害")
+            default: p.bonusDmg += 1; lines.append("随机到伤害 +1")
+            }
+        }
+        if let n = skill.selfCtrl, n > 0 {
+            p.controlled = true
+            p.ctrlTurns = n
+            lines.append("自己被控 \(n) 回合")
+        }
+        if let n = skill.healIfHit, n > 0 {
+            p.hp = min(p.maxHp, p.hp + n)
+            lines.append("回了 \(n) 血")
+        }
+        if skill.b(skill.reviveOnce) {
+            p.reviveOnce = true
+            lines.append("本局首次死亡满血复活一次")
+        }
+        if skill.b(skill.removeBuff) {
+            let others = players.filter { $0.alive && $0.index != p.index && $0.bonusDmg > 0 }
+            if let t = others.first {
+                t.bonusDmg -= 1
+                lines.append("消除了\(t.name)一个增益")
+            }
+        }
+        if let n = skill.muscleDmg, n > 0 {
+            p.bonusDmg += n
+            lines.append("永久伤害 +\(n)")
+        }
+        if skill.b(skill.choiceHealDmg) {
+            p.hp = min(p.maxHp, p.hp + 3)
+            lines.append("回 3 血")
+        }
+        if skill.b(skill.drawStar3) {
+            draw(p, 1)
+            lines.append("摸一张（档案袋：三星以上）")
+        }
+        if skill.b(skill.cdDrive) {
+            draw(p, 1)
+            lines.append("摸了 1 张")
+        }
+        if skill.b(skill.clearOneNeg) {
+            if p.virus > 0 { p.virus = 0; lines.append("清掉了新冠感染") }
+            else if p.controlled { p.controlled = false; lines.append("清掉了被控") }
+            else if p.dot > 0 { p.dot = 0; lines.append("清掉了红笔") }
+        }
+        if let n = skill.snowman, n > 0 {
+            lines.append("雪人效果 \(n) 回合")
+        }
+        if let n = skill.delayedGas, n > 0 {
+            pendingGas = n
+            lines.append("下回合全体受 \(n) 点魔法伤害")
+        }
+        if skill.b(skill.bag) {
+            lines.append("把对方装进麻袋")
+        }
+        if skill.b(skill.disguise) {
+            lines.append("种下一张伪装牌")
+        }
+
+        if lines.isEmpty {
+            lines.append(skill.text ?? "没有额外效果")
+        }
+        for l in lines { log("\(p.name)：\(l)") }
+        bump()
+        completion()
+    }
+
+    private let skill_skip = 0
+
+    // MARK: AI
+
+    private func aiTurn(_ p: Player) {
+        guard !gameOver, p.alive, currentPlayer() === p else { return }
+        if p.controlled {
+            nextTurn()
+            return
+        }
+        let enemies = players.filter { $0.alive && $0.index != p.index }
+        if enemies.isEmpty { checkWin(); return }
+
+        // 仇恨对象优先，其次血最少的
+        let tauntTarget = enemies.first { $0.index == p.tauntBy }
+        let weakest = tauntTarget ?? enemies.min(by: { $0.hp < $1.hp })!
+
+        var bestIdx = -1
+        var bestSkill = -1
+        var bestScore = -1.0
+
+        for (i, c) in p.hand.enumerated() {
+            for (si, s) in c.skillList.enumerated() where s.kind != "def" {
+                var score = 0.0
+                switch s.kind {
+                case "attack":
+                    var dmg = Double(s.i(s.val) + p.bonusDmg)
+                    if s.b(s.half) { score = 50 }
+                    if s.b(s.trueDmg) { score += 4 }
+                    if dmg >= Double(weakest.hp) { score += 6 }
+                    if s.b(s.allOthers) { dmg *= Double(max(1, enemies.count)) }
+                    score += dmg
+                case "control":
+                    score = 7
+                case "equip":
+                    score = p.equips.count < 2 ? 5 : 1
+                default:
+                    if let heal = s.heal, heal > 0 {
+                        score = p.hp <= 6 ? 9 : -1
+                    } else if s.i(s.draw) > 0 {
+                        score = 4
+                    } else {
+                        score = 3
+                    }
+                }
+                if score > bestScore {
+                    bestScore = score
+                    bestIdx = i
+                    bestSkill = si
+                }
+            }
+        }
+
+        guard bestIdx >= 0, bestScore > 0 else {
+            log("\(p.name)没有能出的牌")
+            nextTurn()
+            return
+        }
+
+        let card = p.hand[bestIdx]
+        let skill = card.skillList[bestSkill]
+        p.hand.remove(at: bestIdx)
+        p.lastPlayed2 = p.lastPlayed
+        p.lastPlayed = card
+        battleCard = card
+        battleDefenseCard = nil
+        log("\(p.name)打出【\(card.name)】：\(skill.text ?? "")")
+        bump()
+
+        switch skill.kind {
+        case "attack":
+            let target = (tauntTarget ?? enemies.min(by: { $0.hp < $1.hp }))!
+            dealAttack(attacker: p, defender: target, card: card, skill: skill) {
+                self.finishPlay(p)
+            }
+        case "control":
+            let target = enemies.min(by: { $0.hp < $1.hp })!
+            resolveControl(attacker: p, target: target, card: card, skill: skill) {
+                self.finishPlay(p)
+            }
+        case "equip":
+            applyEquip(p, card: card, skill: skill)
+            schedule(after: 0.6) { self.finishPlay(p) }
+        default:
+            resolveFunc(p, card: card, skill: skill) {
+                self.finishPlay(p)
+            }
+        }
+    }
+}
+
+private extension Player {
+    func busyReset() { }
+}
+
+private extension Skill {
+    func blockOrNil() -> Int? {
+        if let b = dmg, b > 0 { return b }
+        return nil
+    }
+}

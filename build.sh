@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="五中装备牌"
 EXEC_NAME="Wuzhong"
-VERSION="0.1.0"
+VERSION="0.2.0"
 BUNDLE_ID="com.wuzhong.zhuangbeipai"
 
 BUILD_DIR="build"
