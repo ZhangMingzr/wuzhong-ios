@@ -29,6 +29,9 @@ struct RootView: View {
                 }
                 .navigationViewStyle(StackNavigationViewStyle())
                 .accentColor(Ink.gold)
+                .onAppear {
+                    Orient.lock(portrait: UserDefaults.standard.object(forKey: "portrait_mode") as? Bool ?? false)
+                }
             }
         }
     }

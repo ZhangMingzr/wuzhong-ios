@@ -62,34 +62,59 @@ struct WelcomeView: View {
     @State private var nickname = ""
 
     var body: some View {
-        ZStack {
-            Color(red: 0.043, green: 0.051, blue: 0.067).ignoresSafeArea()
-            VStack(spacing: 0) {
-                LinearGradient(colors: [Color(red: 0.18, green: 0.34, blue: 0.53).opacity(0.35), .clear],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: 120)
-                    .ignoresSafeArea(edges: .top)
-
-                header
-
-                HStack(alignment: .top, spacing: 18) {
-                    leftPane
-                        .frame(width: 250, alignment: .leading)
-                    rightPane
-                }
-                .padding(.top, 14)
-
-                Spacer(minLength: 6)
-                Text("账号数据只保存在本机 · 不上传服务器 · 换手机用导出的压缩包搬过去")
-                    .font(.system(size: 10))
-                    .foregroundColor(Color(red: 0.43, green: 0.48, blue: 0.56))
-                    .padding(.bottom, 10)
+        GeometryReader { geo in
+            let portrait = geo.size.width < 620
+            ZStack {
+                Color(red: 0.043, green: 0.051, blue: 0.067).ignoresSafeArea()
+                if portrait { portraitBody } else { landscapeBody }
             }
-            .padding(.horizontal, 20)
         }
         .sheet(isPresented: $showRegister) { registerSheet }
         .sheet(isPresented: $showLogin) { loginSheet }
         .sheet(isPresented: $showImport) { AccountBackupView() }
+    }
+
+    // 横屏：左边说明 + 右边两张卡
+    private var landscapeBody: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [Color(red: 0.18, green: 0.34, blue: 0.53).opacity(0.35), .clear],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 110)
+                .ignoresSafeArea(edges: .top)
+            header
+            HStack(alignment: .top, spacing: 18) {
+                leftPane.frame(width: 250, alignment: .leading)
+                rightPane
+            }
+            .padding(.top, 14)
+            Spacer(minLength: 6)
+            footerLine.padding(.bottom, 10)
+        }
+        .padding(.horizontal, 20)
+    }
+
+    // 竖屏：单列滚动，卡片上下排，文字不再被裁
+    private var portraitBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                header
+                leftPane
+                registerCard
+                loginCard
+                importCard
+                footerLine
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 20)
+        }
+    }
+
+    private var footerLine: some View {
+        Text("账号数据只保存在本机 · 不上传服务器 · 换手机用导出的压缩包搬过去")
+            .font(.system(size: 10))
+            .foregroundColor(Color(red: 0.43, green: 0.48, blue: 0.56))
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var header: some View {
@@ -126,6 +151,7 @@ struct WelcomeView: View {
                 .lineSpacing(3)
                 .foregroundColor(Color(red: 0.62, green: 0.67, blue: 0.71))
                 .padding(.top, 8)
+                .fixedSize(horizontal: false, vertical: true)
             Text("账号ID 形如 WZ-C413E6，注册后自动生成")
                 .font(.system(size: 9.5))
                 .foregroundColor(Color(red: 0.59, green: 0.71, blue: 0.82))
@@ -144,80 +170,95 @@ struct WelcomeView: View {
         }
     }
 
+    private var registerCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                Circle().fill(Color.white.opacity(0.95)).frame(width: 40, height: 40)
+                Text("＋").font(.system(size: 22, weight: .bold)).foregroundColor(Color(red: 0.12, green: 0.37, blue: 0.63))
+            }
+            Text("注册新账号").font(.system(size: 20, weight: .heavy)).foregroundColor(.white)
+            Text("第一次玩？取个昵称就能开打。")
+                .font(.system(size: 11)).foregroundColor(.white.opacity(0.9)).lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("推荐新玩家")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundColor(Color(red: 0.12, green: 0.37, blue: 0.63))
+                .padding(.horizontal, 9).padding(.vertical, 3)
+                .background(Capsule().fill(Color.white.opacity(0.92)))
+            Button { showRegister = true } label: {
+                Text("创建账号  →")
+                    .font(.system(size: 14.5, weight: .bold))
+                    .foregroundColor(Color(red: 0.05, green: 0.18, blue: 0.33))
+                    .frame(maxWidth: .infinity).frame(height: 40)
+                    .background(Capsule().fill(Color.white.opacity(0.96)))
+            }
+            .padding(.top, 4)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(LinearGradient(colors: [Color(red: 0.18, green: 0.48, blue: 0.77),
+                                              Color(red: 0.13, green: 0.37, blue: 0.59)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+        )
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(red: 0.66, green: 0.83, blue: 0.94).opacity(0.6), lineWidth: 1))
+    }
+
+    private var loginCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                Circle().fill(Color.white.opacity(0.07)).frame(width: 40, height: 40)
+                Text("→").font(.system(size: 18, weight: .bold)).foregroundColor(Color(red: 0.77, green: 0.85, blue: 0.94))
+            }
+            Text("登录已有账号").font(.system(size: 20, weight: .heavy)).foregroundColor(Color(red: 0.95, green: 0.96, blue: 0.98))
+            Text("选一个本机账号，接着玩。")
+                .font(.system(size: 11)).foregroundColor(Color(red: 0.69, green: 0.74, blue: 0.78)).lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("本机 \(account.accounts.count) 个账号")
+                .font(.system(size: 9)).foregroundColor(Color(red: 0.5, green: 0.55, blue: 0.62))
+            Button { showLogin = true } label: {
+                Text("选择账号登录  →")
+                    .font(.system(size: 14.5, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity).frame(height: 40)
+                    .background(Capsule().fill(Color(red: 0.18, green: 0.48, blue: 0.77)))
+            }
+            .padding(.top, 4)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color(red: 0.067, green: 0.078, blue: 0.102)))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.16), lineWidth: 1))
+    }
+
+    private var importCard: some View {
+        Button { showImport = true } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("换手机了？").font(.system(size: 13, weight: .bold)).foregroundColor(Color(red: 0.73, green: 0.83, blue: 0.93))
+                    Text("用之前导出的压缩包恢复数据")
+                        .font(.system(size: 11)).foregroundColor(Color(red: 0.8, green: 0.85, blue: 0.91))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Text("导入账号数据  →").font(.system(size: 12.5, weight: .bold)).foregroundColor(Color(red: 0.62, green: 0.82, blue: 0.94))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 13).fill(Color(red: 0.078, green: 0.094, blue: 0.122)))
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color(red: 0.36, green: 0.68, blue: 0.89).opacity(0.35), lineWidth: 1))
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
     private var rightPane: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
-                // 注册卡
-                VStack(alignment: .leading, spacing: 6) {
-                    ZStack {
-                        Circle().fill(Color.white.opacity(0.95)).frame(width: 40, height: 40)
-                        Text("＋").font(.system(size: 22, weight: .bold)).foregroundColor(Color(red: 0.12, green: 0.37, blue: 0.63))
-                    }
-                    Text("注册新账号").font(.system(size: 20, weight: .heavy)).foregroundColor(.white)
-                    Text("第一次玩？取个昵称\n就能开打。")
-                        .font(.system(size: 11)).foregroundColor(.white.opacity(0.9)).lineSpacing(2)
-                    Text("推荐新玩家")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(Color(red: 0.12, green: 0.37, blue: 0.63))
-                        .padding(.horizontal, 9).padding(.vertical, 3)
-                        .background(Capsule().fill(Color.white.opacity(0.92)))
-                    Button { showRegister = true } label: {
-                        Text("创建账号  →")
-                            .font(.system(size: 14.5, weight: .bold))
-                            .foregroundColor(Color(red: 0.05, green: 0.18, blue: 0.33))
-                            .frame(maxWidth: .infinity).frame(height: 40)
-                            .background(Capsule().fill(Color.white.opacity(0.96)))
-                    }
-                    .padding(.top, 4)
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(LinearGradient(colors: [Color(red: 0.18, green: 0.48, blue: 0.77),
-                                                      Color(red: 0.13, green: 0.37, blue: 0.59)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                )
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(red: 0.66, green: 0.83, blue: 0.94).opacity(0.6), lineWidth: 1))
-
-                // 登录卡
-                VStack(alignment: .leading, spacing: 6) {
-                    ZStack {
-                        Circle().fill(Color.white.opacity(0.07)).frame(width: 40, height: 40)
-                        Text("→").font(.system(size: 18, weight: .bold)).foregroundColor(Color(red: 0.77, green: 0.85, blue: 0.94))
-                    }
-                    Text("登录已有账号").font(.system(size: 20, weight: .heavy)).foregroundColor(Color(red: 0.95, green: 0.96, blue: 0.98))
-                    Text("选一个本机账号，\n接着玩。")
-                        .font(.system(size: 11)).foregroundColor(Color(red: 0.69, green: 0.74, blue: 0.78)).lineSpacing(2)
-                    Text("本机 \(account.accounts.count) 个账号")
-                        .font(.system(size: 9)).foregroundColor(Color(red: 0.5, green: 0.55, blue: 0.62))
-                    Button { showLogin = true } label: {
-                        Text("选择账号登录  →")
-                            .font(.system(size: 14.5, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity).frame(height: 40)
-                            .background(Capsule().fill(Color(red: 0.18, green: 0.48, blue: 0.77)))
-                    }
-                    .padding(.top, 4)
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 16).fill(Color(red: 0.067, green: 0.078, blue: 0.102)))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.16), lineWidth: 1))
+                registerCard
+                loginCard
             }
-
-            Button { showImport = true } label: {
-                HStack(spacing: 8) {
-                    Text("换手机了？").font(.system(size: 13, weight: .bold)).foregroundColor(Color(red: 0.73, green: 0.83, blue: 0.93))
-                    Text("用之前导出的压缩包恢复数据").font(.system(size: 11)).foregroundColor(Color(red: 0.8, green: 0.85, blue: 0.91))
-                    Spacer()
-                    Text("导入账号数据  →").font(.system(size: 12.5, weight: .bold)).foregroundColor(Color(red: 0.62, green: 0.82, blue: 0.94))
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 48)
-                .background(RoundedRectangle(cornerRadius: 13).fill(Color(red: 0.078, green: 0.094, blue: 0.122)))
-                .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color(red: 0.36, green: 0.68, blue: 0.89).opacity(0.35), lineWidth: 1))
-            }
+            importCard
         }
     }
 
