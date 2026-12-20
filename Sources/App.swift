@@ -130,17 +130,18 @@ struct MenuView: View {
                     .frame(maxWidth: .infinity, alignment: .topTrailing)
                     .padding(.trailing, 20).padding(.top, 12)
 
-                    // 左列功能
+                    // 左列功能：行高按屏幕高度算，5 行必须全部塞进来（照安卓 rowH）
+                    let rowH = max(36, min(52, (geo.size.height - 84 - 78 - 24) / 5))
                     VStack(spacing: 6) {
-                        NavigationLink(destination: ModeStartView(mode: mode, training: true)) { menuRow("figure.walk", "训练场", nil) }
+                        NavigationLink(destination: ModeStartView(mode: mode, training: true)) { menuRow("figure.walk", "训练场", nil, h: rowH) }
                             .buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: NetMenuView()) { menuRow("person.2.fill", "联机对战", nil) }
+                        NavigationLink(destination: NetMenuView()) { menuRow("person.2.fill", "联机对战", nil, h: rowH) }
                             .buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: MarketView()) { menuRow("shippingbox.fill", "市场", "交易行 · 挂单") }
+                        NavigationLink(destination: MarketView()) { menuRow("shippingbox.fill", "市场", "交易行 · 挂单", h: rowH) }
                             .buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: GalleryView()) { menuRow("square.grid.2x2.fill", "图鉴", "全部牌 · 技能说明") }
+                        NavigationLink(destination: GalleryView()) { menuRow("square.grid.2x2.fill", "图鉴", "全部牌 · 技能说明", h: rowH) }
                             .buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: SettingsScreen()) { menuRow("gearshape.fill", "设置", nil) }
+                        NavigationLink(destination: SettingsScreen()) { menuRow("gearshape.fill", "设置", nil, h: rowH) }
                             .buttonStyle(PlainButtonStyle())
                     }
                     .frame(width: 206)
@@ -156,9 +157,10 @@ struct MenuView: View {
                         NavigationLink(destination: AccountBackupView()) { miniChip("备份") }.buttonStyle(PlainButtonStyle())
                         NavigationLink(destination: AboutView()) { miniChip("关于") }.buttonStyle(PlainButtonStyle())
                     }
-                    .padding(.leading, 22)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.trailing, 22)
                     .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 78)
+                    .padding(.bottom, 96)
 
                     // 底部模式条
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -269,7 +271,7 @@ struct MenuView: View {
         .onChange(of: modeRaw) { _ in refillFan() }
     }
 
-    private func menuRow(_ icon: String, _ title: String, _ sub: String?) -> some View {
+    private func menuRow(_ icon: String, _ title: String, _ sub: String?, h: CGFloat = 48) -> some View {
         HStack(spacing: 9) {
             Image(systemName: icon)
                 .font(.system(size: 15))
@@ -284,7 +286,7 @@ struct MenuView: View {
             Spacer()
         }
         .padding(.horizontal, 12)
-        .frame(height: 48)
+        .frame(height: h)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.72)))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.1), lineWidth: 1))
     }
