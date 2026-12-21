@@ -52,15 +52,15 @@ final class IconCanvas: UIView {
             c.addLine(to: CGPoint(x: cx + x2 * u, y: cy + y2 * u))
             c.strokePath()
         }
-        func circle(_ r: CGFloat, fill: Bool) {
+        func circle(_ r: CGFloat, _ fill: Bool) {
             let rr = CGRect(x: cx - r * u, y: cy - r * u, width: 2 * r * u, height: 2 * r * u)
             if fill { c.setFillColor(st.cgColor); c.fillEllipse(in: rr) } else { c.strokeEllipse(in: rr) }
         }
-        func circleAt(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, fill: Bool) {
+        func circleAt(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ fill: Bool) {
             let rr = CGRect(x: cx + x * u - r * u, y: cy + y * u - r * u, width: 2 * r * u, height: 2 * r * u)
             if fill { c.setFillColor(st.cgColor); c.fillEllipse(in: rr) } else { c.strokeEllipse(in: rr) }
         }
-        func rrect(_ x1: CGFloat, _ y1: CGFloat, _ x2: CGFloat, _ y2: CGFloat, _ r: CGFloat, fill: Bool) {
+        func rrect(_ x1: CGFloat, _ y1: CGFloat, _ x2: CGFloat, _ y2: CGFloat, _ r: CGFloat, _ fill: Bool) {
             let rr = CGRect(x: cx + x1 * u, y: cy + y1 * u, width: (x2 - x1) * u, height: (y2 - y1) * u)
             let path = UIBezierPath(roundedRect: rr, cornerRadius: r * u)
             if fill { c.setFillColor(st.cgColor); path.fill() } else { path.stroke() }
