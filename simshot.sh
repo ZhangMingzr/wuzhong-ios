@@ -40,9 +40,10 @@ xcrun ibtool --compile "$APP_DIR/LaunchScreen.storyboardc" Resources/LaunchScree
 printf 'APPL????' > "$APP_DIR/PkgInfo"
 
 echo "== 选模拟器 =="
-DEVICE=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | sed -E 's/^[[:space:]]+//' | sed -E 's/ \([^)]*\)$//')
-echo "DEVICE=$DEVICE"
-xcrun simctl boot "$DEVICE" || true
+DEVICE_UID=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')
+echo "DEVICE_UID=$DEVICE_UID"
+xcrun simctl boot "$DEVICE_UID" || true
+xcrun simctl bootstatus "$DEVICE_UID" -b || true
 xcrun simctl install booted "$APP_DIR"
 xcrun simctl spawn booted defaults write "$BUNDLE_ID" wz_sim_battle -string 1
 xcrun simctl launch booted "$BUNDLE_ID"
