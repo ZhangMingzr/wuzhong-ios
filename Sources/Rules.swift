@@ -264,9 +264,9 @@ struct Card: Codable, Identifiable {
     }
 
     var hasAttack: Bool { skillList.contains { $0.kind == "attack" } }
-    var defOnly: Bool { let l = skillList; return !l.isEmpty && l.allSatisfy { $0.kind == "def" } }
+    var isDefOnly: Bool { let l = skillList; return !l.isEmpty && l.allSatisfy { $0.kind == "def" } }
     var typeName: String {
-        hasAttack && defOnly ? "攻防牌" : hasAttack ? "攻击牌" : defOnly ? "防御牌" : "功能牌"
+        hasAttack && isDefOnly ? "攻防牌" : hasAttack ? "攻击牌" : isDefOnly ? "防御牌" : "功能牌"
     }
     var effectText: String {
         skillList.compactMap { ($0.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }

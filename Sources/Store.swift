@@ -168,7 +168,7 @@ struct MarketView: View {
     @State private var selId: String? = nil
     @State private var qinWare = false
     @State private var qty = 1
-    @State private var toast = ""
+    @State private var toastText = ""
     @AppStorage("wz_daily_date") private var dailyDate = ""
 
     private var shopAll: [Card] {
@@ -196,8 +196,8 @@ struct MarketView: View {
     private func inCat(_ c: Card, _ idx: Int) -> Bool {
         switch idx {
         case 1: return c.hasAttack
-        case 2: return c.defOnly
-        case 3: return !c.hasAttack && !c.defOnly
+        case 2: return c.isDefOnly
+        case 3: return !c.hasAttack && !c.isDefOnly
         case 4: return MarketCat.isNew(c.id)
         case 5: return c.custom == true
         default: return true
@@ -239,8 +239,8 @@ struct MarketView: View {
                 .padding(.horizontal, 10)
                 .padding(.bottom, 8)
             }
-            if !toast.isEmpty {
-                Text(toast).font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
+            if !toastText.isEmpty {
+                Text(toastText).font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.82)))
                     .padding(.bottom, 18)
@@ -365,7 +365,7 @@ struct MarketView: View {
     private func chip(_ label: String, on: Bool, _ click: @escaping () -> Void) -> some View {
         Button(action: click) {
             Text(label).font(.system(size: 9, weight: on ? .bold : .regular)).foregroundColor(on ? Color(red: 0.141, green: 0.063, blue: 0) : MColor.text)
-                .frame(maxWidth: .infinity, height: 24)
+                .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24)
                 .background(RoundedRectangle(cornerRadius: 5)
                     .fill(on ? MColor.orange : MColor.panel2)
                     .overlay(RoundedRectangle(cornerRadius: 5).stroke(on ? Color(red: 1, green: 0.769, blue: 0.541) : MColor.stroke, lineWidth: 1)))
@@ -397,8 +397,8 @@ struct MarketView: View {
             }
             ScrollView(.vertical, showsIndicators: false) {
                 FlowGrid13(cells: viewList.map { c in
-                    AnyView(Button { selId = c.id; qty = 1 } label: { marketCell(c) })
-                    .buttonStyle(PlainButtonStyle()))
+                    AnyView(Button { selId = c.id; qty = 1 } label: { marketCell(c) }
+                        .buttonStyle(PlainButtonStyle()))
                 }, cols: 4, spacing: 8)
                 .padding(.horizontal, 2).padding(.top, 6)
             }
@@ -568,10 +568,10 @@ struct MarketView: View {
     }
 
     private func maxQty(unit: Int) -> Int {
-        var max: Int
-        if tab == 0 { max = max(1, account.current.coins / max(1, unit)) }
-        else { max = max(1, whCounts[selected?.id ?? ""] ?? 1) }
-        return min(999, max)
+        var cap: Int
+        if tab == 0 { cap = max(1, account.current.coins / max(1, unit)) }
+        else { cap = max(1, whCounts[selected?.id ?? ""] ?? 1) }
+        return min(999, cap)
     }
 
     private func setQty(_ q: Int) {
@@ -610,22 +610,22 @@ struct MarketView: View {
 
     private func buy(_ c: Card) {
         let total = store.price(c) * qty
-        if account.current.coins < total { toast("五中币不够，还差 \(total - account.current.coins)"); return }
+        if account.current.coins < total { flash("五中币不够，还差 \(total - account.current.coins)"); return }
         account.addCoins(-total)
         for _ in 0..<qty { store.add(c.id, 1) }
-        toast("买入 \(c.name) ×\(qty)，已放入仓库")
+        flash("买入 \(c.name) ×\(qty)，已放入仓库")
         qty = 1; selId = c.id
         showToast()
     }
 
     private func sell(_ c: Card) {
         let have = whCounts[c.id] ?? 0
-        if have < 1 { toast("仓库里没有这张了"); return }
+        if have < 1 { flash("仓库里没有这张了"); return }
         let n = min(qty, have)
         let earned = store.sellPrice(c) * n
         for _ in 0..<n { _ = qinWare ? store.removeQin(c.id, 1) : store.remove(c.id, 1) }
         account.addCoins(earned)
-        toast("卖掉 \(n) 张 \(c.name)，+\(earned) 五中币")
+        flash("卖掉 \(n) 张 \(c.name)，+\(earned) 五中币")
         qty = 1
         showToast()
     }
@@ -639,15 +639,17 @@ struct MarketView: View {
     }
 
     private func claimDaily() {
-        if dailyClaimed { toast("今天已经领过啦，明天再来"); return }
-        guard let c = shopAll.randomElement() else { toast("今天的礼包暂时没有可领的牌"); return }
+        if dailyClaimed { flash("今天已经领过啦，明天再来"); return }
+        guard let c = shopAll.randomElement() else { flash("今天的礼包暂时没有可领的牌"); return }
         store.add(c.id, 1)
         dailyDate = Self.today
-        toast("每日礼包：抽到「\(c.name)」，已放入仓库")
+        flash("每日礼包：抽到「\(c.name)」，已放入仓库")
         showToast()
     }
 
+    private func flash(_ s: String) { toastText = s; showToast() }
+
     private func showToast() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { toast = "" }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { toastText = "" }
     }
 }
