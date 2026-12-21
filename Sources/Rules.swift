@@ -309,11 +309,12 @@ enum CardDB {
 
     static func card(_ id: String) -> Card? { byId[id] }
 
-    static let byId: [String: Card] = {
+    static var byId: [String: Card] {
         var m: [String: Card] = [:]
         for c in all { m[c.id] = c }
+        for c in custom { m[c.id] = c }
         return m
-    }()
+    }
 }
 
 // MARK: - 建牌堆（照安卓 Game.buildDeck / deckAllowed）

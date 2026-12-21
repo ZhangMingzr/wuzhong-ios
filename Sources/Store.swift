@@ -86,14 +86,16 @@ final class CardStore: ObservableObject {
         return true
     }
 
-    // 市场价：照安卓 Store.marketPrice —— 红星按一颗星 150，其余按星级×10
+    // 市场价：照安卓 Store.marketPrice —— 自定义牌 星级×10；红星一颗星 150；其余 星级×10
     func price(_ card: Card) -> Int {
+        if card.custom == true { return max(0, card.stars ?? 0) * 10 }
         if card.redStar == true { return max(1, card.stars ?? 1) * 150 }
         return max(0, card.stars ?? 1) * 10
     }
 
-    // 出售价：照安卓 Store.sellPrice —— 技能固定售价优先；红星按 150/星折 5；其余 星级×10-5（最低 1）
+    // 出售价：照安卓 Store.sellPrice —— 自定义牌按定价一半；技能固定售价优先；红星折 5；其余 星级×10-5（0 星为 0）
     func sellPrice(_ card: Card) -> Int {
+        if card.custom == true { return max(0, (max(0, card.stars ?? 0) * 10) / 2) }
         if let fixed = card.skillList.first(where: { $0.sell != nil && $0.sell! > 0 })?.sell {
             return fixed
         }
@@ -105,6 +107,11 @@ final class CardStore: ObservableObject {
     // 只能拿团刊换、五中币买不到的牌（超级棉手套）：换一张要几个团刊，不是这类返回 0
     func tradeInNeed(_ card: Card) -> Int {
         card.id == "chaojimianshoutao" ? 1 : 0
+    }
+
+    // 仓库里现有的兑换物（团刊）张数
+    func tradeInHave(_ card: Card) -> Int {
+        tradeInNeed(card) > 0 ? count(of: "tuankan") : 0
     }
 
     var isSellable: (Card) -> Bool {
@@ -169,6 +176,8 @@ struct MarketView: View {
     @State private var qinWare = false
     @State private var qty = 1
     @State private var toastText = ""
+    @State private var showBatch = false
+    @State private var batchSel: Set<String> = []
     @AppStorage("wz_daily_date") private var dailyDate = ""
 
     private var shopAll: [Card] {
@@ -177,6 +186,7 @@ struct MarketView: View {
         for id in MarketCat.newIds { if let c = CardDB.card(id), MarketCat.marketVisible(c) { out.append(c) } }
         for id in MarketCat.prevIds { if let c = CardDB.card(id), MarketCat.marketVisible(c) { out.append(c) } }
         for c in vis where !MarketCat.isNew(c.id) { out.append(c) }
+        for c in CardDB.custom where MarketCat.marketVisible(c) { out.append(c) }
         return out
     }
 
@@ -239,6 +249,7 @@ struct MarketView: View {
                 .padding(.horizontal, 10)
                 .padding(.bottom, 8)
             }
+            if showBatch { batchSheet }
             if !toastText.isEmpty {
                 Text(toastText).font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
                     .padding(.horizontal, 12).padding(.vertical, 8)
@@ -334,6 +345,16 @@ struct MarketView: View {
                     ForEach(0..<MarketCat.bands.count, id: \.self) { i in
                         chip(MarketCat.bands[i], on: band == i) { band = i; selId = nil }
                     }
+                }
+                if tab == 1 {
+                    Button { openBatch() } label: {
+                        Text("批量转卖").font(.system(size: 10, weight: .bold)).foregroundColor(Color(red: 0.80, green: 0.93, blue: 0.85))
+                            .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.184, green: 0.639, blue: 0.353).opacity(0.18))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(red: 0.184, green: 0.639, blue: 0.353).opacity(0.5), lineWidth: 1)))
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .padding(.top, 10)
                 }
             }
             .padding(8)
@@ -499,6 +520,7 @@ struct MarketView: View {
 
             if tab == 0 {
                 kv("单价", need > 0 ? "五中币买不到" : "\(unit) 五中币", need > 0 ? MColor.dim : MColor.gold)
+                if need > 0 { kv("团刊持有", "\(store.tradeInHave(c)) 张", MColor.text) }
                 kv("在售", "充足", MColor.text)
                 kv("已拥有", "\(have) 张", MColor.dim)
                 kvRow("合计", sumText, need > 0 ? Color(red: 0.624, green: 0.816, blue: 0.941) : MColor.gold)
@@ -581,11 +603,17 @@ struct MarketView: View {
     }
 
     private func actionButton(_ c: Card, unit: Int, tradeIn: Bool) -> some View {
+        let haveIn = store.tradeInHave(c)
         let disabled: Bool
         let label: String
         if tab == 0 {
-            disabled = tradeIn || account.current.coins < unit * qty
-            label = tradeIn ? "仓库里没有团刊" : "购买 · \(unit * qty) 币"
+            if tradeIn {
+                disabled = haveIn < needQty(c)
+                label = haveIn >= needQty(c) ? "兑换 · \(needQty(c)) 团刊" : "仓库里没有团刊"
+            } else {
+                disabled = account.current.coins < unit * qty
+                label = "购买 · \(unit * qty) 币"
+            }
         } else if tab == 1 {
             disabled = (whCounts[c.id] ?? 0) < 1
             label = "出售 · \(unit * qty) 币"
@@ -609,11 +637,20 @@ struct MarketView: View {
     // MARK: 交易动作
 
     private func buy(_ c: Card) {
-        let total = store.price(c) * qty
-        if account.current.coins < total { flash("五中币不够，还差 \(total - account.current.coins)"); return }
-        account.addCoins(-total)
-        for _ in 0..<qty { store.add(c.id, 1) }
-        flash("买入 \(c.name) ×\(qty)，已放入仓库")
+        let need = store.tradeInNeed(c)
+        if need > 0 {
+            let needN = need * qty
+            if store.tradeInHave(c) < needN { flash("仓库里没有团刊"); return }
+            for _ in 0..<qty { _ = store.remove("tuankan", 1) }
+            for _ in 0..<qty { store.add(c.id, 1) }
+            flash("兑换 \(c.name) ×\(qty)，消耗团刊 ×\(needN)，已放入仓库")
+        } else {
+            let total = store.price(c) * qty
+            if account.current.coins < total { flash("五中币不够，还差 \(total - account.current.coins)"); return }
+            account.addCoins(-total)
+            for _ in 0..<qty { store.add(c.id, 1) }
+            flash("买入 \(c.name) ×\(qty)，已放入仓库")
+        }
         qty = 1; selId = c.id
         showToast()
     }
@@ -628,6 +665,126 @@ struct MarketView: View {
         flash("卖掉 \(n) 张 \(c.name)，+\(earned) 五中币")
         qty = 1
         showToast()
+    }
+
+    private func needQty(_ c: Card) -> Int { store.tradeInNeed(c) * qty }
+
+    // MARK: 批量转卖
+
+    private var batchItems: [(id: String, name: String, n: Int, unit: Int)] {
+        let src = qinWare ? store.qinOwned : store.owned
+        return src.compactMap { o in
+            guard let d = CardDB.card(o.id) else { return nil }
+            return (o.id, d.name, o.count, store.sellPrice(d))
+        }
+    }
+
+    private func openBatch() {
+        let items = batchItems
+        if items.isEmpty { flash("仓库是空的，没有可卖的牌"); return }
+        batchSel = Set(items.map { $0.id })
+        showBatch = true
+    }
+
+    private func batchToggle(_ id: String) {
+        if batchSel.contains(id) { batchSel.remove(id) } else { batchSel.insert(id) }
+    }
+
+    private func batchAllToggle() {
+        let allOn = batchSel.count == batchItems.count
+        batchSel = allOn ? [] : Set(batchItems.map { $0.id })
+    }
+
+    private func confirmBatch() {
+        var remain: [OwnedCard] = []
+        var sold = 0, earned = 0
+        for item in batchItems {
+            if batchSel.contains(item.id) {
+                sold += item.n
+                earned += item.unit * item.n
+            } else {
+                remain.append(OwnedCard(id: item.id, count: item.n))
+            }
+        }
+        if sold == 0 { flash("没有选中任何牌"); return }
+        if qinWare { store.qinOwned = remain } else { store.owned = remain }
+        account.addCoins(earned)
+        flash("转卖 \(sold) 张，+\(earned) 五中币")
+        showBatch = false
+        selId = nil
+        showToast()
+    }
+
+    private var batchSheet: some View {
+        ZStack {
+            Color.black.opacity(0.62).ignoresSafeArea(.all)
+            VStack(spacing: 0) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("选择要转卖的牌").font(.system(size: 15, weight: .heavy)).foregroundColor(MColor.text)
+                        Text("取消勾选的留在仓库").font(.system(size: 9)).foregroundColor(MColor.dim)
+                    }
+                    Spacer()
+                    Button { showBatch = false } label: {
+                        Text("✕").font(.system(size: 14, weight: .bold)).foregroundColor(MColor.dim)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+                .padding(14)
+                Rectangle().fill(Color.white.opacity(0.10)).frame(height: 1)
+
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 6) {
+                        ForEach(batchItems, id: \.id) { item in
+                            Button { batchToggle(item.id) } label: {
+                                HStack(spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(item.name).font(.system(size: 11.5, weight: .semibold)).foregroundColor(MColor.text)
+                                        Text("×\(item.n)　单价 \(item.unit) 币").font(.system(size: 9)).foregroundColor(MColor.dim)
+                                    }
+                                    Spacer()
+                                    Text(batchSel.contains(item.id) ? "✓" : "")
+                                        .font(.system(size: 13, weight: .bold)).foregroundColor(Color(red: 0.063, green: 0.094, blue: 0.125))
+                                        .frame(width: 26, height: 26)
+                                        .background(RoundedRectangle(cornerRadius: 7).fill(batchSel.contains(item.id) ? MColor.sellBtn : MColor.panel2)
+                                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.4), lineWidth: 1)))
+                                }
+                                .padding(.horizontal, 13).padding(.vertical, 10)
+                                .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                    .padding(12)
+                }
+
+                HStack(spacing: 8) {
+                    Button { batchAllToggle() } label: {
+                        Text(batchSel.count == batchItems.count ? "全不选" : "全选")
+                            .font(.system(size: 11, weight: .bold)).foregroundColor(MColor.text)
+                            .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(MColor.panel2))
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    Button { showBatch = false } label: {
+                        Text("取消").font(.system(size: 11, weight: .bold)).foregroundColor(MColor.text)
+                            .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(MColor.panel2))
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    Button { confirmBatch() } label: {
+                        Text("转卖选中").font(.system(size: 11, weight: .heavy)).foregroundColor(.white)
+                            .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(MColor.sellBtn))
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+                .padding(12)
+            }
+            .frame(width: 460, height: 430)
+            .background(RoundedRectangle(cornerRadius: 14).fill(MColor.panel))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(MColor.stroke, lineWidth: 1))
+        }
     }
 
     private var dailyClaimed: Bool {

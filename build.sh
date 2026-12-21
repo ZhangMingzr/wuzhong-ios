@@ -49,7 +49,7 @@ printf 'APPL????' > "$APP_DIR/PkgInfo"
 cp Resources/Images/*.jpg "$APP_DIR/"
 cp Resources/Images/*.png "$APP_DIR/" 2>/dev/null || true
 if [ -d Resources/Audio ]; then cp Resources/Audio/*.mp3 "$APP_DIR/"; fi
-cp Resources/*.webp "$APP_DIR/" 2>/dev/null || true
+cp Resources/*.jpg "$APP_DIR/" 2>/dev/null || true
 
 echo "== 临时签名 =="
 codesign --force --sign - --timestamp=none "$APP_DIR" >/dev/null 2>&1 || codesign --force --sign - "$APP_DIR"

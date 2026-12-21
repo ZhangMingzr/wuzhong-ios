@@ -2,6 +2,11 @@ import SwiftUI
 import UIKit
 
 // iOS 13 没有 App/Scene（那是 iOS 14 的），走经典 AppDelegate + UIHostingController
+final class LandscapeHostingController<Content: View>: UIHostingController<Content> {
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
+    override var shouldAutorotate: Bool { true }
+}
+
 @UIApplicationMain
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
@@ -10,10 +15,15 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         CrashLog.install()
         let w = UIWindow(frame: UIScreen.main.bounds)
-        w.rootViewController = UIHostingController(rootView: RootView())
+        w.rootViewController = LandscapeHostingController(rootView: RootView())
         w.makeKeyAndVisible()
         window = w
         return true
+    }
+
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        .landscape
     }
 }
 
@@ -150,15 +160,15 @@ struct MenuView: View {
                     // 左列功能：行高按屏幕高度算，5 行必须全部塞进来（照安卓 rowH）
                     let rowH = max(36, min(52, (geo.size.height - 84 - 78 - 24) / 5))
                     VStack(spacing: 6) {
-                        Button { startTraining = true; startMode = mode } label: { menuRow("figure.walk", "训练场", nil, h: rowH) }
+                        Button { startTraining = true; startMode = mode } label: { menuRow("target", "训练场", nil, h: rowH) }
                             .buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: NetMenuView()) { menuRow("person.2.fill", "联机对战", nil, h: rowH) }
+                        NavigationLink(destination: NetMenuView()) { menuRow("people", "联机对战", nil, h: rowH) }
                             .buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: MarketView()) { menuRow("shippingbox.fill", "市场", "交易行 · 挂单", h: rowH) }
+                        NavigationLink(destination: MarketView()) { menuRow("crate", "市场", "交易行 · 挂单", h: rowH) }
                             .buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: GalleryView()) { menuRow("square.grid.2x2.fill", "图鉴", "全部牌 · 技能说明", h: rowH) }
+                        NavigationLink(destination: GalleryView()) { menuRow("cards", "图鉴", "全部牌 · 技能说明", h: rowH) }
                             .buttonStyle(PlainButtonStyle())
-                        Button { showSettings = true } label: { menuRow("gearshape.fill", "设置", nil, h: rowH) }
+                        Button { showSettings = true } label: { menuRow("gear", "设置", nil, h: rowH) }
                             .buttonStyle(PlainButtonStyle())
                     }
                     .frame(width: 206)
@@ -173,7 +183,7 @@ struct MenuView: View {
                                 }
                             }
                             ForEach(lab.visiblePacks) { p in
-                                modeTab(title: p.name, icon: "testtube.2", selected: customPack?.id == p.id) {
+                                modeTab(title: p.name, icon: "cards", selected: customPack?.id == p.id) {
                                     modeRaw = ModeKind.classic.rawValue
                                     customPack = p
                                     lab.activePackId = p.id
@@ -287,9 +297,8 @@ struct MenuView: View {
                     .fill(LinearGradient(colors: [Color(red: 1, green: 0.612, blue: 0.243),
                                                   Color(red: 0.839, green: 0.290, blue: 0.031)],
                                          startPoint: .top, endPoint: .bottom))
-                Image(systemName: icon)
-                    .font(.system(size: big ? 17 : 15, weight: .semibold))
-                    .foregroundColor(Color(red: 0.15, green: 0.07, blue: 0.04))
+                AndroidIcon(kind: icon, tint: UIColor(red: 0.15, green: 0.07, blue: 0.04, alpha: 1))
+                    .frame(width: big ? 21 : 18, height: big ? 21 : 18)
             }
             .frame(width: big ? 34 : 30, height: big ? 34 : 30)
             VStack(alignment: .leading, spacing: 0) {
@@ -317,9 +326,9 @@ struct MenuView: View {
     private func modeTab(title: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 11))
-                    .frame(width: 15)
+                AndroidIcon(kind: icon, tint: selected ? UIColor(red: 0.149, green: 0.071, blue: 0.039, alpha: 1)
+                                                     : UIColor(red: 0.918, green: 0.941, blue: 0.980, alpha: 1))
+                    .frame(width: 15, height: 15)
                 Text(title)
                     .font(.system(size: 10.5))
                     .lineLimit(1)
@@ -357,15 +366,15 @@ struct MenuView: View {
 
     private func modeIcon(_ m: ModeKind) -> String {
         switch m {
-        case .classic: return "flag.fill"
-        case .cold: return "snowflake"
-        case .field: return "leaf.fill"
-        case .volley: return "volleyball.fill"
-        case .chaos: return "flame.fill"
-        case .qin: return "crown.fill"
-        case .river: return "drop.fill"
-        case .sanguo: return "shield.lefthalf.filled"
-        case .meeting: return "person.3.fill"
+        case .classic: return "cards"
+        case .cold: return "snow"
+        case .field: return "grass"
+        case .volley: return "volley"
+        case .chaos: return "bomb"
+        case .qin: return "wall"
+        case .river: return "cards"
+        case .sanguo: return "wall"
+        case .meeting: return "cards"
         }
     }
 
