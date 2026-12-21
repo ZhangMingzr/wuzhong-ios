@@ -29,14 +29,28 @@ struct TrainingPanel: View {
                     .padding(.horizontal, 20).padding(.bottom, 8)
                 Divider().background(Color.white.opacity(0.12))
 
-                ScrollView {
+                // 卡片区：独立可滚、硬裁剪，绝不让卡片顶到下面的按钮
+                ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 10) {
                         ForEach(engine.players) { p in
                             playerCard(p)
                         }
                     }
-                    .padding(16)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 14)
                 }
+                .frame(maxHeight: .infinity)
+                .clipped()
+                .overlay(alignment: .bottom) {
+                    LinearGradient(colors: [Color(red: 0.102, green: 0.102, blue: 0.133).opacity(0),
+                                            Color(red: 0.102, green: 0.102, blue: 0.133).opacity(0.95)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 14)
+                        .allowsHitTesting(false)
+                }
+
+                Rectangle().fill(Color.white.opacity(0.10)).frame(height: 1)
 
                 Button {
                     onClose()
