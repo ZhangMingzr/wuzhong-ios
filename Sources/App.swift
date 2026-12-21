@@ -64,6 +64,7 @@ struct MenuView: View {
     @State private var rankUpFrom: Int = 0
     @State private var showSettings = false
     @State private var startMode: ModeKind? = nil
+    @State private var menuToast: String = ""
     @State private var startTraining = false
     @State private var battleWrap: BattleWrap? = nil
     @State private var showUpdate = false
@@ -162,7 +163,7 @@ struct MenuView: View {
                     // 左列功能：照安卓做成可上下滑动的列表，行高保持自然，小屏不压缩挤没
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(spacing: 6) {
-                            Button { startTraining = true; startMode = mode } label: { menuRow("target", "训练场", nil, h: 48) }
+                            Button { beginStart(mode, training: true) } label: { menuRow("target", "训练场", nil, h: 48) }
                                 .buttonStyle(PlainButtonStyle())
                             NavigationLink(destination: NetMenuView()) { menuRow("people", "联机对战", nil, h: 48) }
                                 .buttonStyle(PlainButtonStyle())
@@ -200,7 +201,7 @@ struct MenuView: View {
                     .padding(.bottom, 30)
 
                     // 右下开始对战（照安卓：158×56，右 22 底 28）
-                    Button { startTraining = false; startMode = mode } label: {
+                    Button { beginStart(mode, training: false) } label: {
                         VStack(spacing: 0) {
                             HStack(spacing: 6) {
                                 Text("›").font(.system(size: 20, weight: .bold)).foregroundColor(Color(red: 0.227, green: 0.102, blue: 0))
@@ -249,6 +250,19 @@ struct MenuView: View {
         .overlay13 { if showModeHelp { WindowPanel(width: 520, height: 340, onClose: { showModeHelp = false }) { ModeHelpView(mode: mode) } } }
         .overlay13 { if showSettings { SettingsWindow(onClose: { showSettings = false }) } }
         .overlay13 { if showUpdate { WindowPanel(width: 460, height: 320, onClose: { showUpdate = false }) { UpdateNoticeView() } } }
+        .overlay13 {
+            if !menuToast.isEmpty {
+                VStack {
+                    Text(menuToast)
+                        .font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(Capsule().fill(Color.black.opacity(0.72)))
+                    Spacer()
+                }
+                .padding(.top, 14)
+                .allowsHitTesting(false)
+            }
+        }
         .overlay13 {
             if let m = startMode {
                 StartWindow(mode: m, training: startTraining, onCancel: { startMode = nil }) { count, team in
@@ -637,6 +651,21 @@ func modeNote(_ m: ModeKind) -> String {
     case .river: return "河流战线与钓竿"
     case .sanguo: return "三国专属锦囊"
     case .meeting: return "清洁用品牌库"
+    }
+}
+
+extension MenuView {
+    // 照安卓 startBattle：大秦固定六人直接开（给一句提示），其余进「选择对战人数」窗口
+    func beginStart(_ m: ModeKind, training: Bool) {
+        if m == .qin {
+            menuToast = training ? "大秦模式训练场固定六人对局" : "大秦模式固定六人对局"
+            let e = GameEngine(mode: m, playerCount: 6, training: training, pack: customPack)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { battleWrap = BattleWrap(engine: e) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { menuToast = "" }
+            return
+        }
+        startTraining = training
+        startMode = m
     }
 }
 
