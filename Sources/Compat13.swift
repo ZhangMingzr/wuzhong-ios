@@ -223,3 +223,34 @@ extension View {
         }
     }
 }
+
+// MARK: - 多行文本输入（iOS 13 没有 TextEditor）
+
+struct TextArea13: UIViewRepresentable {
+    @Binding var text: String
+    var fontSize: CGFloat = 10
+
+    func makeUIView(context: Context) -> UITextView {
+        let tv = UITextView()
+        tv.backgroundColor = .clear
+        tv.textColor = .white
+        tv.font = UIFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        tv.autocapitalizationType = .none
+        tv.autocorrectionType = .no
+        tv.delegate = context.coordinator
+        tv.text = text
+        return tv
+    }
+
+    func updateUIView(_ tv: UITextView, context: Context) {
+        if tv.text != text { tv.text = text }
+    }
+
+    func makeCoordinator() -> Coord { Coord(self) }
+
+    final class Coord: NSObject, UITextViewDelegate {
+        var parent: TextArea13
+        init(_ p: TextArea13) { parent = p }
+        func textViewDidChange(_ tv: UITextView) { parent.text = tv.text }
+    }
+}
