@@ -10,12 +10,15 @@ struct SplashView: View {
     @State private var leaving = false
 
     var body: some View {
-        ZStack {
-            Color.black.edgesIgnoringSafeArea(.all)
-            badge
-                .frame(width: 200, height: 200)
-                .opacity(alpha)
-                .scaleEffect(scale)
+        GeometryReader { geo in
+            ZStack {
+                Color.black.edgesIgnoringSafeArea(.all)
+                badge
+                    .frame(width: max(180, geo.size.height * 0.26),
+                           height: max(180, geo.size.height * 0.26))
+                    .opacity(alpha)
+                    .scaleEffect(scale)
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture { go() }

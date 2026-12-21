@@ -28,7 +28,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 }
 
 struct RootView: View {
-    @AppStorage("boot_ready") private var bootReady: Bool = false
+    // 照安卓 SplashActivity：每次冷启动都先走启动页，不持久化跳过标记
+    @State private var bootReady: Bool = false
     @AppStorage("welcomed") private var welcomed: Bool = false
 
     var body: some View {
@@ -69,6 +70,7 @@ struct MenuView: View {
     @State private var customPack: LabPack? = nil
     @ObservedObject var lab = LabStore.shared
     @State private var fanIds: [String] = []
+    @State private var fanAppeared = false
 
     private let modes: [ModeKind] = [.classic, .cold, .field, .volley, .chaos, .qin, .river, .sanguo, .meeting]
     private var mode: ModeKind { ModeKind(rawValue: modeRaw) ?? .classic }
@@ -470,6 +472,7 @@ struct MenuView: View {
             ZStack {
                 ForEach(Array(fanIds.enumerated()), id: \.offset) { i, id in
                     if let ui = Art.ui(CardDB.assetName(id)) {
+                        let restY = abs(Double(i) - 2) * 9
                         ZStack {
                             RoundedRectangle(cornerRadius: 4).fill(Color(red: 0.98, green: 0.973, blue: 0.949))
                             Image(uiImage: ui).resizable().scaledToFill()
@@ -479,12 +482,15 @@ struct MenuView: View {
                         .frame(width: 86, height: 130)
                         .shadow(color: .black.opacity(0.55), radius: 8, x: 0, y: 5)
                         .rotationEffect(.degrees((Double(i) - 2) * 7))
-                        .offset(x: (Double(i) - 2) * 64, y: abs(Double(i) - 2) * 9)
+                        // 入场动画照安卓：alpha 0→1、从 restY+26 落到 restY，逐张延迟 55ms
+                        .opacity(fanAppeared ? 1 : 0)
+                        .offset(x: (Double(i) - 2) * 64, y: fanAppeared ? restY : restY + 26)
+                        .animation(.easeOut(duration: 0.30).delay(0.04 + Double(i) * 0.055), value: fanAppeared)
                     }
                 }
             }
             .frame(width: geo.size.width - 218, height: geo.size.height)
-            .offset(x: 218)
+            .offset(x: 212)
         }
         .allowsHitTesting(false)
         .edgesIgnoringSafeArea(.all)
@@ -512,7 +518,9 @@ struct MenuView: View {
             if Art.ui(CardDB.assetName(c.id)) == nil { continue }
             picked.append(c.id)
         }
+        fanAppeared = false
         fanIds = picked
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { fanAppeared = true }
     }
 }
 
