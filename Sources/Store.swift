@@ -717,7 +717,7 @@ struct MarketView: View {
 
     private var batchSheet: some View {
         ZStack {
-            Color.black.opacity(0.62).ignoresSafeArea(.all)
+            Color.black.opacity(0.62).edgesIgnoringSafeArea(.all)
             VStack(spacing: 0) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
