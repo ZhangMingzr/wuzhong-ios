@@ -54,6 +54,16 @@ struct BattleView: View {
             .padding(.bottom, 2)
             .offset(x: shakeX)
 
+            if UserDefaults.standard.string(forKey: "wz_sim_battle") == "1" {
+                VStack {
+                    Text("hand=\(engine.me.hand.count) battle=\(engine.battleCard?.id ?? "nil") players=\(engine.players.count)")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.yellow)
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+            }
+
             Color(red: 0.85, green: 0.2, blue: 0.15).opacity(flash).edgesIgnoringSafeArea(.all).allowsHitTesting(false)
 
             // 伤害飘字
@@ -994,8 +1004,11 @@ struct CardFace: View {
     var compact: Bool = false
 
     // 牌面贴图原始比例 160×241，整张牌就是贴图，下面不再挂名字/说明文字
-    // 宽度硬性钳在 24–220，防任何一处传入异常尺寸把整屏撑爆
-    private var cw: CGFloat { min(220, max(24, width)) }
+    // 宽度硬性钳在 24–220，防任何一处传入异常尺寸把整屏撑爆；NaN/inf 回落 66
+    private var cw: CGFloat {
+        guard width.isFinite else { return 66 }
+        return min(220, max(24, width))
+    }
     private var artH: CGFloat { cw * 241.0 / 160.0 }
 
     var body: some View {
@@ -1013,6 +1026,14 @@ struct CardFace: View {
                     .foregroundColor(.white)
                     .lineLimit(2)
                     .padding(2)
+            }
+            // 调试：左上角红字标宽度与牌 id（排查整屏撑爆用，出包前删）
+            if UserDefaults.standard.string(forKey: "wz_sim_battle") == "1" {
+                Text("\(Int(cw))·\(card.id.prefix(6))")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(.red)
+                    .padding(2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .frame(width: cw, height: artH)
