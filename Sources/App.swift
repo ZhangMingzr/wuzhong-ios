@@ -75,14 +75,22 @@ enum TreeDumper {
         for w in windows { walk(w, depth: 0) }
         NSLog("[DUMP] end")
     }
-    static func walk(_ v: UIView, depth: Int) {
+    static func walk(_ v: UIView, depth: Int, ancestors: [UIView]) {
         let cls = String(describing: type(of: v))
-        if let iv = v as? UIImageView, let img = iv.image {
-            NSLog("[IV] depth=\(depth) \(cls) frame=\(iv.frame) img=\(img.size) mode=\(iv.contentMode)")
-        } else if v.layer.contents != nil {
-            NSLog("[LAYER] depth=\(depth) \(cls) frame=\(v.frame)")
+        let big = v.frame.width > 300 || v.frame.height > 300
+        if big {
+            var chain = ancestors.map { a in "\(String(describing: type(of: a)))\(a.frame)" }
+            chain.append("\(cls)\(v.frame)")
+            var cg = "contents=nil"
+            if let c = v.layer.contents as? CGImage { cg = "contents=\(c.width)x\(c.height)" }
+            NSLog("[BIG] \(cg) \(chain.joined(separator: " <- "))")
         }
-        for s in v.subviews { walk(s, depth: depth + 1) }
+        if let iv = v as? UIImageView, let img = iv.image {
+            NSLog("[IV] depth=\(depth) \(cls) frame=\(v.frame) img=\(img.size) mode=\(iv.contentMode)")
+        }
+        var next = ancestors
+        next.append(v)
+        for s in v.subviews { walk(s, depth: depth + 1, ancestors: next) }
     }
 }
 
