@@ -475,7 +475,7 @@ struct MenuView: View {
                         let restY = abs(Double(i) - 2) * 9
                         ZStack {
                             RoundedRectangle(cornerRadius: 4).fill(Color(red: 0.98, green: 0.973, blue: 0.949))
-                            Image(uiImage: ui).resizable().scaledToFill()
+                            Image(uiImage: ui).resizable().scaledToFit()
                                 .padding(2)
                                 .clipShape(RoundedRectangle(cornerRadius: 3))
                         }

@@ -998,14 +998,14 @@ struct CardFace: View {
 
     var body: some View {
         Group {
-            if let ui = Art.ui(CardDB.assetName(card.id)) {
-                Image(uiImage: ui)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: width, height: artH)
-                    .clipped()
-            } else {
-                ZStack {
+            ZStack {
+                Color(red: 0.98, green: 0.973, blue: 0.949)
+                if let ui = Art.ui(CardDB.assetName(card.id)) {
+                    Image(uiImage: ui)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: width, height: artH)
+                } else {
                     Rectangle().fill(Color(red: 0.13, green: 0.16, blue: 0.2))
                     Text(card.name)
                         .font(.system(size: max(7, width * 0.13), weight: .bold))
@@ -1013,9 +1013,9 @@ struct CardFace: View {
                         .lineLimit(2)
                         .padding(2)
                 }
-                .frame(width: width, height: artH)
             }
         }
+        .frame(width: width, height: artH)
         .clipShape(RoundedRectangle(cornerRadius: max(3, width * 0.05)))
         .overlay(
             RoundedRectangle(cornerRadius: max(3, width * 0.05))
