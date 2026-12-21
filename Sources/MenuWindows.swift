@@ -105,6 +105,7 @@ struct StartWindow: View {
                     }
                     .buttonStyle(PlainButtonStyle())
                     Button {
+                        UserDefaults.standard.set(mode == .sanguo ? 6 : count, forKey: "wz_num")
                         onStart(mode == .sanguo ? 6 : count, team)
                     } label: {
                         Text("开始对局").font(.system(size: 14, weight: .bold))
@@ -117,7 +118,12 @@ struct StartWindow: View {
                 .padding(.top, 2)
             }
         }
-        .onAppear { count = training ? 6 : max(mode.minPlayers, 4) }
+        .onAppear {
+            // 照安卓 KEY_NUM：记住上次选的人数，不再给训练场硬塞六人
+            let last = UserDefaults.standard.integer(forKey: "wz_num")
+            let base = last > 0 ? last : 4
+            count = min(6, max(mode.minPlayers, base))
+        }
     }
 }
 

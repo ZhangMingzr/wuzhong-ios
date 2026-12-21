@@ -704,6 +704,7 @@ struct ModeStartView: View {
 
             Button {
                 let pc = mode == .sanguo ? 6 : count
+                UserDefaults.standard.set(pc, forKey: "wz_num")
                 engine = GameEngine(mode: mode, playerCount: pc, training: training, pack: pack, sgTeam: sgTeam)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { go = true }
             } label: {
@@ -728,7 +729,8 @@ struct ModeStartView: View {
             }
         )
         .onAppear {
-            count = max(mode.minPlayers, 4)
+            let last = UserDefaults.standard.integer(forKey: "wz_num")
+            count = min(6, max(mode.minPlayers, last > 0 ? last : 4))
         }
     }
 }
