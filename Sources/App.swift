@@ -52,6 +52,28 @@ struct RootView: View {
                 }
             }
         }
+        .onAppear {
+            if UserDefaults.standard.string(forKey: "wz_sim_battle") == "1" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                    TreeDumper.dumpAll()
+                }
+            }
+        }
+    }
+}
+
+// 调试：遍历窗口视图树，打印每个 UIImageView 的 frame / 原图尺寸 / contentMode，定位整屏放大的那张图
+enum TreeDumper {
+    static func dumpAll() {
+        for w in UIApplication.shared.windows {
+            walk(w, depth: 0)
+        }
+    }
+    static func walk(_ v: UIView, depth: Int) {
+        if let iv = v as? UIImageView, let img = iv.image {
+            NSLog("[IV] depth=\(depth) frame=\(iv.frame) img=\(img.size) mode=\(iv.contentMode) clips=\(iv.clipsToBounds)")
+        }
+        for s in v.subviews { walk(s, depth + 1) }
     }
 }
 
