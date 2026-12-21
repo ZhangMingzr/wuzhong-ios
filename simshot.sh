@@ -44,11 +44,13 @@ DEVICE_UID=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | 
 echo "DEVICE_UID=$DEVICE_UID"
 xcrun simctl boot "$DEVICE_UID" || true
 xcrun simctl bootstatus "$DEVICE_UID" -b || true
+xcrun simctl terminate booted "$BUNDLE_ID" 2>/dev/null || true
+xcrun simctl uninstall booted "$BUNDLE_ID" 2>/dev/null || true
 xcrun simctl install booted "$APP_DIR"
 xcrun simctl spawn booted defaults write "$BUNDLE_ID" wz_sim_battle -string 1
 xcrun simctl launch --console booted "$BUNDLE_ID" > /tmp/console.log 2>&1 &
 LAUNCH_PID=$!
-sleep 6
+sleep 7
 xcrun simctl io booted screenshot /tmp/battle.png
 kill $LAUNCH_PID 2>/dev/null || true
 echo "== 截图完成 /tmp/battle.png =="

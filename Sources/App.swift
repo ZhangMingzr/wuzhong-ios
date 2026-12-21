@@ -62,16 +62,25 @@ struct RootView: View {
     }
 }
 
-// 调试：遍历窗口视图树，打印每个 UIImageView 的 frame / 原图尺寸 / contentMode，定位整屏放大的那张图
+// 调试：遍历窗口视图树，打印每个图片视图的 frame / 原图尺寸 / 内容模式，定位整屏放大的那张图
 enum TreeDumper {
     static func dumpAll() {
-        for w in UIApplication.shared.windows {
-            walk(w, depth: 0)
+        NSLog("[DUMP] start")
+        var windows: [UIWindow] = []
+        for scene in UIApplication.shared.connectedScenes {
+            if let ws = scene as? UIWindowScene { windows += ws.windows }
         }
+        if windows.isEmpty { windows = UIApplication.shared.windows }
+        NSLog("[DUMP] windows=\(windows.count)")
+        for w in windows { walk(w, depth: 0) }
+        NSLog("[DUMP] end")
     }
     static func walk(_ v: UIView, depth: Int) {
+        let cls = String(describing: type(of: v))
         if let iv = v as? UIImageView, let img = iv.image {
-            NSLog("[IV] depth=\(depth) frame=\(iv.frame) img=\(img.size) mode=\(iv.contentMode) clips=\(iv.clipsToBounds)")
+            NSLog("[IV] depth=\(depth) \(cls) frame=\(iv.frame) img=\(img.size) mode=\(iv.contentMode)")
+        } else if v.layer.contents != nil {
+            NSLog("[LAYER] depth=\(depth) \(cls) frame=\(v.frame)")
         }
         for s in v.subviews { walk(s, depth: depth + 1) }
     }
