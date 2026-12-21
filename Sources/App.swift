@@ -34,7 +34,10 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            if !bootReady {
+            // 调试用：wz_sim_battle=1 时跳过启动/欢迎，直接进经典四人对局（仅模拟器截图排查用）
+            if UserDefaults.standard.string(forKey: "wz_sim_battle") == "1" {
+                BattleView(engine: GameEngine(mode: .classic, playerCount: 4, training: false))
+            } else if !bootReady {
                 SplashView { bootReady = true }
             } else if !welcomed {
                 WelcomeView { welcomed = true }

@@ -1,0 +1,23 @@
+name: simshot
+
+on:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  sim:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: 取得代码
+        uses: actions/checkout@v4
+
+      - name: 模拟器编译并截图
+        run: bash simshot.sh
+
+      - name: 上传对局截图
+        uses: actions/upload-artifact@v4
+        with:
+          name: battle-shot
+          path: /tmp/battle.png
+          if-no-files-found: error
