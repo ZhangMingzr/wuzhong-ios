@@ -31,9 +31,8 @@ struct NetMenuView: View {
             }
         }
         .padding(.top, 8)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("联机对战")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("联机对战")
         .background(
             Group {
                 if let e = engine {
@@ -268,7 +267,7 @@ struct NetBattleView: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.027, green: 0.043, blue: 0.071).ignoresSafeArea()
+            Color(red: 0.027, green: 0.043, blue: 0.071).edgesIgnoringSafeArea(.all)
             VStack(spacing: 6) {
                 opponents
                 field
@@ -282,7 +281,7 @@ struct NetBattleView: View {
 
             if snap.gameOver {
                 ZStack {
-                    Color.black.opacity(0.8).ignoresSafeArea()
+                    Color.black.opacity(0.8).edgesIgnoringSafeArea(.all)
                     VStack(spacing: 14) {
                         Text(snap.winner == nil ? "结束" : "\(snap.winner ?? "") 赢了")
                             .font(.system(size: 28, weight: .heavy))
@@ -306,7 +305,7 @@ struct NetBattleView: View {
             defenseSheet
         }
         .onDisappear { client.leave() }
-        .onChange(of: snap.gameOver) { over in
+        .onChange13(of: snap.gameOver) { over in
             guard over, !recorded else { return }
             recorded = true
             let win = (snap.winner ?? "") == AccountStore.shared.current.name
@@ -394,7 +393,7 @@ struct NetBattleView: View {
                 }
                 .frame(height: 92)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Ink.bg2.opacity(0.7)))
-                .onChange(of: snap.log.count) { _ in
+                .onChange13(of: snap.log.count) { _ in
                     if let last = snap.log.indices.last {
                         withAnimation { proxy.scrollTo(last, anchor: .bottom) }
                     }

@@ -11,7 +11,7 @@ struct SplashView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Color.black.edgesIgnoringSafeArea(.all)
             badge
                 .frame(width: 200, height: 200)
                 .opacity(alpha)
@@ -65,7 +65,7 @@ struct WelcomeView: View {
         GeometryReader { geo in
             let portrait = geo.size.width < 620
             ZStack {
-                Color(red: 0.043, green: 0.051, blue: 0.067).ignoresSafeArea()
+                Color(red: 0.043, green: 0.051, blue: 0.067).edgesIgnoringSafeArea(.all)
                 if portrait { portraitBody } else { landscapeBody }
             }
         }
@@ -288,7 +288,7 @@ struct WelcomeView: View {
             }
         }
         .padding(24)
-        .background(Ink.bg.ignoresSafeArea())
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
     }
 
     private var loginSheet: some View {
@@ -325,6 +325,6 @@ struct WelcomeView: View {
             }
             .padding(16)
         }
-        .background(Ink.bg.ignoresSafeArea())
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
     }
 }

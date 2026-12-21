@@ -19,7 +19,7 @@ struct TrainingPanel: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.55).ignoresSafeArea()
+            Color.black.opacity(0.55).edgesIgnoringSafeArea(.all)
             VStack(spacing: 0) {
                 header
                 Text("点按钮立即生效；关闭后回到对局，AI 仍按普通逻辑行动。")
@@ -42,7 +42,7 @@ struct TrainingPanel: View {
                 }
                 .frame(maxHeight: .infinity)
                 .clipped()
-                .overlay(alignment: .bottom) {
+                .overlay13(alignment: .bottom) {
                     LinearGradient(colors: [Color(red: 0.102, green: 0.102, blue: 0.133).opacity(0),
                                             Color(red: 0.102, green: 0.102, blue: 0.133).opacity(0.95)],
                                    startPoint: .top, endPoint: .bottom)
@@ -316,7 +316,7 @@ struct TagPanel: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.5).ignoresSafeArea()
+            Color.black.opacity(0.5).edgesIgnoringSafeArea(.all)
             VStack(spacing: 0) {
                 HStack(alignment: .top, spacing: 10) {
                     RoundedRectangle(cornerRadius: 2)
@@ -352,20 +352,18 @@ struct TagPanel: View {
                 Divider().background(Color.white.opacity(0.12))
 
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 5) {
-                        ForEach(allTags, id: \.self) { t in
-                            Button { tap(t) } label: {
-                                Text(t)
-                                    .font(.system(size: 11.5, weight: isOn(t) ? .bold : .regular))
-                                    .foregroundColor(.white)
-                                    .frame(maxWidth: .infinity).frame(height: 34)
-                                    .background(RoundedRectangle(cornerRadius: 7)
-                                        .fill(isOn(t) ? Color(red: 0.18, green: 0.48, blue: 0.77)
-                                                      : Color(red: 0.22, green: 0.27, blue: 0.34)))
-                            }
-                            .buttonStyle(PlainButtonStyle())
+                    FlowGrid13(cells: allTags.map { t in
+                        AnyView(Button { tap(t) } label: {
+                            Text(t)
+                                .font(.system(size: 11.5, weight: isOn(t) ? .bold : .regular))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity).frame(height: 34)
+                                .background(RoundedRectangle(cornerRadius: 7)
+                                    .fill(isOn(t) ? Color(red: 0.18, green: 0.48, blue: 0.77)
+                                                  : Color(red: 0.22, green: 0.27, blue: 0.34)))
                         }
-                    }
+                        .buttonStyle(PlainButtonStyle()))
+                    }, cols: 6, spacing: 5)
                     .padding(14)
                 }
 
@@ -489,7 +487,7 @@ struct PickPanel: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.5).ignoresSafeArea()
+            Color.black.opacity(0.5).edgesIgnoringSafeArea(.all)
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -513,14 +511,12 @@ struct PickPanel: View {
                     .padding(.horizontal, 18).padding(.bottom, 8)
 
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                        ForEach(list) { c in
-                            Button { onPick(c) } label: {
-                                CardFace(card: c, width: 62)
-                            }
-                            .buttonStyle(PlainButtonStyle())
+                    FlowGrid13(cells: list.map { c in
+                        AnyView(Button { onPick(c) } label: {
+                            CardFace(card: c, width: 62)
                         }
-                    }
+                        .buttonStyle(PlainButtonStyle()))
+                    }, cols: 5, spacing: 8)
                     .padding(14)
                 }
 

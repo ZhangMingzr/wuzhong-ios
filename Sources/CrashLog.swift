@@ -104,9 +104,8 @@ struct CrashLogView: View {
         }
         .padding(.top, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("崩溃日志")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("崩溃日志")
         .onAppear { text = CrashLog.text() }
     }
 }

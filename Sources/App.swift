@@ -8,7 +8,6 @@ struct WuzhongApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .preferredColorScheme(.dark)
         }
     }
 }
@@ -228,11 +227,11 @@ struct MenuView: View {
         }
         .navigationBarHidden(true)
         // 安卓里这些是弹窗：一律做成窗口，不整页盖掉主菜单
-        .overlay { if showActivity { WindowPanel(width: 420, height: 340, onClose: { showActivity = false }) { ActivityGiftView() } } }
-        .overlay { if showModeHelp { WindowPanel(width: 520, height: 340, onClose: { showModeHelp = false }) { ModeHelpView(mode: mode) } } }
-        .overlay { if showSettings { SettingsWindow(onClose: { showSettings = false }) } }
-        .overlay { if showUpdate { WindowPanel(width: 460, height: 320, onClose: { showUpdate = false }) { UpdateNoticeView() } } }
-        .overlay {
+        .overlay13 { if showActivity { WindowPanel(width: 420, height: 340, onClose: { showActivity = false }) { ActivityGiftView() } } }
+        .overlay13 { if showModeHelp { WindowPanel(width: 520, height: 340, onClose: { showModeHelp = false }) { ModeHelpView(mode: mode) } } }
+        .overlay13 { if showSettings { SettingsWindow(onClose: { showSettings = false }) } }
+        .overlay13 { if showUpdate { WindowPanel(width: 460, height: 320, onClose: { showUpdate = false }) { UpdateNoticeView() } } }
+        .overlay13 {
             if let m = startMode {
                 StartWindow(mode: m, training: startTraining, onCancel: { startMode = nil }) { count, team in
                     let e = GameEngine(mode: m, playerCount: count, training: startTraining, pack: customPack, sgTeam: team)
@@ -241,8 +240,11 @@ struct MenuView: View {
                 }
             }
         }
-        .fullScreenCover(item: $battleWrap) { w in
-            BattleView(engine: w.engine)
+        .overlay13 {
+            if let w = battleWrap {
+                BattleView(engine: w.engine)
+                    .zIndex(50)
+            }
         }
         .onAppear {
             if UserDefaults.standard.string(forKey: "wz_seen_update") != UpdateInfo.version {
@@ -261,7 +263,7 @@ struct MenuView: View {
                 rankUpTo = r.pendingTier
             }
         }
-        .overlay {
+        .overlay13 {
             if let to = rankUpTo {
                 RankUpOverlay(fromTier: rankUpFrom, toTier: to) {
                     RankStore.shared.clearPending()
@@ -269,7 +271,7 @@ struct MenuView: View {
                 }
             }
         }
-        .onChange(of: modeRaw) { _ in refillFan() }
+        .onChange13(of: modeRaw) { _ in refillFan() }
     }
 
     private func menuRow(_ icon: String, _ title: String, _ sub: String?, h: CGFloat = 48) -> some View {
@@ -396,7 +398,7 @@ struct MenuView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.ignoresSafeArea())
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
     }
 
     // 主菜单底图：跟安卓 MODE_BGS 一样按模式换图，切模式 300ms 淡入
@@ -432,8 +434,8 @@ struct MenuView: View {
                            startPoint: .bottom, endPoint: .top)
                 .frame(height: 170).frame(maxHeight: .infinity, alignment: .bottom)
         }
-        .ignoresSafeArea()
-        .animation(.easeOut(duration: 0.3), value: modeRaw)
+        .edgesIgnoringSafeArea(.all)
+        .animation(.easeOut(duration: 0.3))
     }
 
     // 中间手绘牌：照安卓 fillCards，扇形 5 张，避开左侧功能列
@@ -459,7 +461,7 @@ struct MenuView: View {
             .offset(x: 218)
         }
         .allowsHitTesting(false)
-        .ignoresSafeArea()
+        .edgesIgnoringSafeArea(.all)
     }
 
     private func refillFan() {
@@ -519,7 +521,7 @@ struct ResumeEntryView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Ink.bg.ignoresSafeArea())
+                .background(Ink.bg.edgesIgnoringSafeArea(.all))
             }
         }
         .onAppear {
@@ -584,10 +586,9 @@ struct ModeListView: View {
                 }
             }
         }
-        .listStyle(InsetGroupedListStyle())
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("选择模式")
-        .navigationBarTitleDisplayMode(.inline)
+        .listStyle(GroupedListStyle())
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("选择模式")
     }
 }
 
@@ -683,9 +684,8 @@ struct ModeStartView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle(mode.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle(mode.title)
         .background(
             Group {
                 if let e = engine {
@@ -731,9 +731,8 @@ struct AboutView: View {
             }
             .padding(18)
         }
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("关于")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("关于")
     }
 
     private func row(_ k: String, _ v: String) -> some View {
@@ -777,7 +776,6 @@ struct SettingsView: View {
                 }
             }
         }
-        .navigationTitle("设置")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitle("设置")
     }
 }

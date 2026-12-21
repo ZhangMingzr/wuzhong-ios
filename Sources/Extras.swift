@@ -159,9 +159,8 @@ struct RankView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("排位")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("排位")
     }
 
     private func statBox(_ t: String, _ v: String) -> some View {
@@ -261,9 +260,8 @@ struct RedeemView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("兑换码")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("兑换码")
     }
 }
 
@@ -577,25 +575,41 @@ struct LabView: View {
                     toggleChip("禁用仓库", packNoWare) { packNoWare.toggle() }
                     toggleChip("主菜单显示", packVisible) { packVisible.toggle() }
                 }
-                Menu {
-                    ForEach(bgOptions, id: \.0) { o in
-                        Button(o.1) { packBg = o.0 }
+                HStack(spacing: 6) {
+                    Text("战场底图").font(.system(size: 11)).foregroundColor(Ink.dim)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(bgOptions, id: \.0) { o in
+                                Button { packBg = o.0 } label: {
+                                    Text(o.1)
+                                        .font(.system(size: 11, weight: packBg == o.0 ? .bold : .regular))
+                                        .foregroundColor(packBg == o.0 ? Ink.bg : Ink.paper)
+                                        .padding(.horizontal, 9).frame(height: 26)
+                                        .background(RoundedRectangle(cornerRadius: 6)
+                                            .fill(packBg == o.0 ? Ink.gold : Color.white.opacity(0.08)))
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
+                        }
                     }
-                } label: {
-                    Text("战场底图：" + (bgOptions.first { $0.0 == packBg }?.1 ?? "跟随模式"))
-                        .font(.system(size: 11)).foregroundColor(Ink.paper)
-                        .padding(.horizontal, 9).frame(height: 26)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.08)))
                 }
-                Menu {
-                    ForEach(bgmOptions, id: \.0) { o in
-                        Button(o.1) { packBgm = o.0 }
+                HStack(spacing: 6) {
+                    Text("背景音乐").font(.system(size: 11)).foregroundColor(Ink.dim)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(bgmOptions, id: \.0) { o in
+                                Button { packBgm = o.0 } label: {
+                                    Text(o.1)
+                                        .font(.system(size: 11, weight: packBgm == o.0 ? .bold : .regular))
+                                        .foregroundColor(packBgm == o.0 ? Ink.bg : Ink.paper)
+                                        .padding(.horizontal, 9).frame(height: 26)
+                                        .background(RoundedRectangle(cornerRadius: 6)
+                                            .fill(packBgm == o.0 ? Ink.gold : Color.white.opacity(0.08)))
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
+                        }
                     }
-                } label: {
-                    Text("背景音乐：" + (bgmOptions.first { $0.0 == packBgm }?.1 ?? "跟随模式"))
-                        .font(.system(size: 11)).foregroundColor(Ink.paper)
-                        .padding(.horizontal, 9).frame(height: 26)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.08)))
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -680,31 +694,28 @@ struct LabView: View {
 
             // 右：我的自定义牌
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
-                    ForEach(lab.cards) { lc in
-                        VStack(spacing: 3) {
-                            if let c = CardDB.card(lc.id) {
-                                CardFace(card: c, width: 88)
-                            }
-                            Text(lc.name).font(.system(size: 11, weight: .semibold)).foregroundColor(Ink.paper).lineLimit(1)
-                            Text(skillLine(lc))
-                                .font(.system(size: 9)).foregroundColor(Ink.dim)
-                            Button { lab.remove(lc.id) } label: {
-                                Text("删除").font(.system(size: 10))
-                                    .foregroundColor(Ink.red)
-                            }
+                FlowGrid13(cells: lab.cards.map { lc in
+                    AnyView(VStack(spacing: 3) {
+                        if let c = CardDB.card(lc.id) {
+                            CardFace(card: c, width: 88)
                         }
-                        .padding(5)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Ink.bg2.opacity(0.7)))
+                        Text(lc.name).font(.system(size: 11, weight: .semibold)).foregroundColor(Ink.paper).lineLimit(1)
+                        Text(skillLine(lc))
+                            .font(.system(size: 9)).foregroundColor(Ink.dim)
+                        Button { lab.remove(lc.id) } label: {
+                            Text("删除").font(.system(size: 10))
+                                .foregroundColor(Ink.red)
+                        }
                     }
-                }
+                    .padding(5)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Ink.bg2.opacity(0.7))))
+                }, cols: 3, spacing: 10)
                 .padding(4)
             }
         }
         .padding(16)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("实验室")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("实验室")
         .sheet(isPresented: $showIO) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("模组导入 / 导出").font(.system(size: 16, weight: .heavy)).foregroundColor(Ink.paper)
@@ -739,7 +750,7 @@ struct LabView: View {
                 }
             }
             .padding(18)
-            .background(Ink.bg.ignoresSafeArea())
+            .background(Ink.bg.edgesIgnoringSafeArea(.all))
         }
     }
 

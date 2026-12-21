@@ -13,6 +13,7 @@ struct BattleView: View {
     @State private var showQuitConfirm = false
     @State private var showPause = false
     @State private var showWarehouse = false
+    @State private var snowTick = 0
     @State private var showTraining = false
     @State private var showUpdateNote = false
     @State private var debugPlayer: Player? = nil
@@ -53,7 +54,7 @@ struct BattleView: View {
             .padding(.bottom, 2)
             .offset(x: shakeX)
 
-            Color(red: 0.85, green: 0.2, blue: 0.15).opacity(flash).ignoresSafeArea().allowsHitTesting(false)
+            Color(red: 0.85, green: 0.2, blue: 0.15).opacity(flash).edgesIgnoringSafeArea(.all).allowsHitTesting(false)
 
             // 伤害飘字
             Text("-\(popValue)")
@@ -85,7 +86,7 @@ struct BattleView: View {
 
             if engine.gameOver { gameOverLayer }
         }
-        .onChange(of: engine.attackTick) { _ in
+        .onChange13(of: engine.attackTick) { _ in
             slashW = 40
             slashOpacity = 0.9
             withAnimation(.easeOut(duration: 0.26)) { slashW = 320; slashOpacity = 0 }
@@ -93,7 +94,7 @@ struct BattleView: View {
             flyOpacity = 1
             withAnimation(.easeIn(duration: 0.3)) { flyY = -110; flyOpacity = 0 }
         }
-        .onChange(of: engine.hitFlash) { dmg in
+        .onChange13(of: engine.hitFlash) { dmg in
             popValue = dmg
             popOpacity = 1
             popScale = 1.35
@@ -110,17 +111,17 @@ struct BattleView: View {
                 withAnimation(.easeOut(duration: 0.28)) { flash = 0 }
             }
         }
-        .onChange(of: engine.battleCard?.id) { _ in
+        .onChange13(of: engine.battleCard?.id) { _ in
             if let c = engine.battleCard { playCardSound(c) }
             guard cardAnim, fxMaster else { return }
             cardSlide = 70
             withAnimation(.spring(response: 0.34, dampingFraction: 0.72)) { cardSlide = 0 }
         }
         .navigationBarHidden(true)
-        .overlay { promptLayer }
-        .overlay { debugLayer }
-        .overlay { if showPause { pauseWindow } }
-        .overlay {
+        .overlay13 { promptLayer }
+        .overlay13 { debugLayer }
+        .overlay13 { if showPause { pauseWindow } }
+        .overlay13 {
             if showTraining {
                 TrainingPanel(engine: engine, onClose: { showTraining = false })
             }
@@ -129,8 +130,8 @@ struct BattleView: View {
             // 安卓：从主菜单进训练场，落地就直接开调试面板
             if engine.training { showTraining = true }
         }
-        .overlay { if showWarehouse { warehouseWindow } }
-        .sheet(isPresented: $showUpdateNote) { UpdateNoticeView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.ignoresSafeArea()) }
+        .overlay13 { if showWarehouse { warehouseWindow } }
+        .sheet(isPresented: $showUpdateNote) { UpdateNoticeView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.edgesIgnoringSafeArea(.all)) }
     }
 
     // 选技能 / 选目标 / 防御：改成战场内浮层，位置跟安卓一样在牌区上方，不弹系统页
@@ -148,7 +149,7 @@ struct BattleView: View {
 
     private func panel<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         ZStack {
-            Color.black.opacity(0.5).ignoresSafeArea()
+            Color.black.opacity(0.5).edgesIgnoringSafeArea(.all)
             content()
                 .frame(width: 520)
                 .frame(maxHeight: 330)
@@ -162,7 +163,7 @@ struct BattleView: View {
         Group {
             if let p = debugPlayer {
                 ZStack {
-                    Color.black.opacity(0.5).ignoresSafeArea().onTapGesture { debugPlayer = nil }
+                    Color.black.opacity(0.5).edgesIgnoringSafeArea(.all).onTapGesture { debugPlayer = nil }
                     UnitDebugView(engine: engine, player: p)
                         .background(Ink.bg)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -175,7 +176,7 @@ struct BattleView: View {
 
     private var background: some View {
         ZStack {
-            Color(red: 0.059, green: 0.059, blue: 0.102).ignoresSafeArea()
+            Color(red: 0.059, green: 0.059, blue: 0.102).edgesIgnoringSafeArea(.all)
             if bgAsset == "snowfield" {
                 SnowFieldBg()
             } else if let ui = Art.ui(bgAsset) {
@@ -192,7 +193,7 @@ struct BattleView: View {
                 .frame(height: 180)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
-        .ignoresSafeArea()
+        .edgesIgnoringSafeArea(.all)
     }
 
     // 战场底图：照安卓 GameActivity，各模式用各自战场贴图（跟主菜单底图完全分开）
@@ -305,24 +306,23 @@ struct BattleView: View {
         }
     }
 
-    // 极寒飘雪（逐帧 Canvas，跟安卓同一种感觉）
+    // 极寒飘雪（逐帧重绘，跟安卓同一种感觉；iOS 13 没有 Canvas，用 CoreGraphics 层）
     private var snowLayer: some View {
-        TimelineView(.animation) { ctx in
-            Canvas { g, size in
-                let t = ctx.date.timeIntervalSince1970
-                for i in 0..<56 {
-                    let seed = Double(i)
-                    let x = (seed * 97).truncatingRemainder(dividingBy: max(1, size.width))
-                    let speed = 16 + (seed * 13).truncatingRemainder(dividingBy: 26)
-                    let y = ((t * speed) + seed * 57).truncatingRemainder(dividingBy: size.height + 40) - 20
-                    let r = 1.2 + (seed * 7).truncatingRemainder(dividingBy: 2.2)
-                    g.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r * 2, height: r * 2)),
-                           with: .color(Color.white.opacity(0.45)))
-                }
+        CGCanvas(tick: snowTick) { c, size in
+            let t = Date().timeIntervalSince1970
+            c.setFillColor(UIColor.white.withAlphaComponent(0.45).cgColor)
+            for i in 0..<56 {
+                let seed = Double(i)
+                let x = (seed * 97).truncatingRemainder(dividingBy: max(1, Double(size.width)))
+                let speed = 16 + (seed * 13).truncatingRemainder(dividingBy: 26)
+                let y = ((t * speed) + seed * 57).truncatingRemainder(dividingBy: Double(size.height) + 40) - 20
+                let r = 1.2 + (seed * 7).truncatingRemainder(dividingBy: 2.2)
+                c.fillEllipse(in: CGRect(x: CGFloat(x), y: CGFloat(y), width: CGFloat(r * 2), height: CGFloat(r * 2)))
             }
         }
         .allowsHitTesting(false)
-        .ignoresSafeArea()
+        .edgesIgnoringSafeArea(.all)
+        .tickEvery(38) { snowTick &+= 1 }
     }
 
     private func statusTags(_ p: Player) -> some View {
@@ -407,10 +407,10 @@ struct BattleView: View {
                     .fill(Color(red: 0.063, green: 0.078, blue: 0.118).opacity(0.60))
             )
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.1), lineWidth: 1))
-            .onChange(of: engine.gameOver) { over in
+            .onChange13(of: engine.gameOver) { over in
                 if over { settleRewards() }
             }
-            .onChange(of: engine.logLines.count) { _ in
+            .onChange13(of: engine.logLines.count) { _ in
                 if let last = engine.logLines.indices.last {
                     withAnimation { proxy.scrollTo(last, anchor: .bottom) }
                 }
@@ -519,7 +519,7 @@ struct BattleView: View {
     // 暂停：照安卓做成浮在对局上的窗口，背后战场保留，不整页盖掉
     private var pauseWindow: some View {
         ZStack {
-            Color.black.opacity(0.55).ignoresSafeArea()
+            Color.black.opacity(0.55).edgesIgnoringSafeArea(.all)
                 .onTapGesture { showPause = false }
             VStack(spacing: 12) {
                 HStack {
@@ -560,21 +560,18 @@ struct BattleView: View {
             Text("仓库（取牌进手）").font(.system(size: 17, weight: .heavy)).foregroundColor(Ink.paper)
                 .padding(.top, 8)
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 8)], spacing: 8) {
-                    ForEach(warehousePool) { o in
-                        if let c = CardDB.card(o.id) {
-                            Button {
-                                takeFromBag(c)
-                            } label: {
-                                VStack(spacing: 2) {
-                                    CardFace(card: c, width: 70, compact: true)
-                                    Text("×\(o.count)").font(.system(size: 9)).foregroundColor(Ink.dim)
-                                }
-                            }
-                            .buttonStyle(PlainButtonStyle())
+                FlowGrid13(cells: warehousePool.compactMap { o -> AnyView? in
+                    guard let c = CardDB.card(o.id) else { return nil }
+                    return AnyView(Button {
+                        takeFromBag(c)
+                    } label: {
+                        VStack(spacing: 2) {
+                            CardFace(card: c, width: 70, compact: true)
+                            Text("×\(o.count)").font(.system(size: 9)).foregroundColor(Ink.dim)
                         }
                     }
-                }
+                    .buttonStyle(PlainButtonStyle()))
+                }, cols: 6, spacing: 8)
                 .padding(10)
             }
             if warehousePool.isEmpty {
@@ -588,7 +585,7 @@ struct BattleView: View {
         .padding(.horizontal, 14)
         .frame(maxWidth: 640, maxHeight: 420)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.opacity(0.98).ignoresSafeArea())
+        .background(Ink.bg.opacity(0.98).edgesIgnoringSafeArea(.all))
     }
 
     private var warehousePool: [OwnedCard] {
@@ -889,7 +886,7 @@ struct BattleView: View {
 
     private var gameOverLayer: some View {
         ZStack {
-            Color.black.opacity(0.78).ignoresSafeArea()
+            Color.black.opacity(0.78).edgesIgnoringSafeArea(.all)
             VStack(spacing: 16) {
                 Text(engine.winnerName == "你" ? "你赢了" : "\(engine.winnerName ?? "") 赢了")
                     .font(.system(size: 32, weight: .heavy))
@@ -1090,6 +1087,6 @@ struct SnowFieldBg: View {
             .frame(width: w, height: h)
             .clipped()
         }
-        .ignoresSafeArea()
+        .edgesIgnoringSafeArea(.all)
     }
 }

@@ -44,20 +44,17 @@ struct GalleryView: View {
                     .font(.system(size: 12))
                     .foregroundColor(Ink.dim)
 
-                LazyVGrid(columns: columns, spacing: 16) {
-                    ForEach(list) { card in
-                        NavigationLink(destination: CardDetailView(card: card)) {
-                            CardTile(card: card, width: 92)
-                        }
-                        .buttonStyle(PlainButtonStyle())
+                FlowGrid13(cells: list.map { card in
+                    AnyView(NavigationLink(destination: CardDetailView(card: card)) {
+                        CardTile(card: card, width: 92)
                     }
-                }
+                    .buttonStyle(PlainButtonStyle()))
+                }, cols: 7, spacing: 16)
             }
             .padding(14)
         }
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("卡牌图鉴")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("卡牌图鉴")
     }
 
     private var searchBar: some View {
@@ -133,9 +130,8 @@ struct CardDetailView: View {
             }
             .padding(16)
         }
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle(card.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle(card.name)
     }
 
     private var imageBlock: some View {

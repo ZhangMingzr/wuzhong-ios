@@ -264,9 +264,8 @@ struct AccountView: View {
             .padding(20)
             .frame(maxWidth: .infinity)
         }
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("账号")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("账号")
     }
 }
 
@@ -291,7 +290,7 @@ struct SettingsScreenBody: View {
                 Text("声音").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper)
                 Toggle("音效", isOn: $sfxOn)
                     .foregroundColor(Ink.paper)
-                    .onChange(of: sfxOn) { v in
+                    .onChange13(of: sfxOn) { v in
                         if v { SoundPlayer.shared.play("hit1") }
                     }
                 Toggle("背景音乐", isOn: $bgmOn)
@@ -306,7 +305,7 @@ struct SettingsScreenBody: View {
                 }
                 .buttonStyle(PlainButtonStyle())
                     .foregroundColor(Ink.paper)
-                    .onChange(of: bgmOn) { _ in SoundPlayer.shared.refreshBGM() }
+                    .onChange13(of: bgmOn) { _ in SoundPlayer.shared.refreshBGM() }
                 Toggle("震动反馈", isOn: $vibrateOn)
                     .foregroundColor(Ink.paper)
             }
@@ -316,7 +315,7 @@ struct SettingsScreenBody: View {
                 Text("画面").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper)
                 Toggle("战斗特效（总开关）", isOn: $fxMaster)
                     .foregroundColor(Ink.paper)
-                    .onChange(of: fxMaster) { v in
+                    .onChange13(of: fxMaster) { v in
                         strongFx = v
                         cardAnim = v
                     }
@@ -365,15 +364,15 @@ struct SettingsScreenBody: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("更多").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
-                    moreButton("draw", "抽卡 \(DrawStore.shared.tickets)")
-                    moreButton("trade", "交易行")
-                    moreButton("rank", "排位")
-                    moreButton("redeem", "兑换码")
-                    moreButton("friends", "好友")
-                    moreButton("backup", "备份")
-                    moreButton("about", "关于")
-                }
+                FlowGrid13(cells: [
+                    AnyView(moreButton("draw", "抽卡 \(DrawStore.shared.tickets)")),
+                    AnyView(moreButton("trade", "交易行")),
+                    AnyView(moreButton("rank", "排位")),
+                    AnyView(moreButton("redeem", "兑换码")),
+                    AnyView(moreButton("friends", "好友")),
+                    AnyView(moreButton("backup", "备份")),
+                    AnyView(moreButton("about", "关于"))
+                ], cols: 2, spacing: 8)
                 Text("版本 1.0 · 牌库 \(CardDB.count) 张").font(.system(size: 10)).foregroundColor(Ink.dim)
                 Spacer()
             }

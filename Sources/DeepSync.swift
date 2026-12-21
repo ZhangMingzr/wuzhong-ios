@@ -153,10 +153,9 @@ struct DrawView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("抽卡")
-        .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: result?.id) { _ in
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("抽卡")
+        .onChange13(of: result?.id) { _ in
             flip = 90
             shine = 0
             withAnimation(.easeOut(duration: 0.26)) { flip = 0 }
@@ -336,52 +335,18 @@ struct TradeView: View {
             }
 
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 108), spacing: 10)], spacing: 10) {
-                    if tab == 0 {
-                        ForEach(trade.listings.filter { !$0.mine }) { l in
-                            listingCell(l, actionTitle: "买入 \(l.price)") { trade.buy(l) }
-                        }
-                    } else if tab == 1 {
-                        ForEach(trade.listings.filter { $0.mine }) { l in
-                            listingCell(l, actionTitle: "撤单") { trade.cancel(l) }
-                        }
-                        if trade.listings.filter({ $0.mine }).isEmpty {
-                            Text("还没挂单。去「我的仓库」选一张牌挂牌。").font(.system(size: 11)).foregroundColor(Ink.dim)
-                        }
-                    } else if tab == 2 {
-                        ForEach(trade.wants) { w in
-                            listingCell(w, actionTitle: "求购 \(w.price)")
-                        }
-                    } else {
-                        ForEach(store.owned) { o in
-                            if let c = CardDB.card(o.id) {
-                                VStack(spacing: 3) {
-                                    CardFace(card: c, width: 88, compact: true)
-                                    Text("×\(o.count)").font(.system(size: 9)).foregroundColor(Ink.dim)
-                                    HStack(spacing: 4) {
-                                        Button("挂单") { pick = c; priceText = "\(store.price(c))" }
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundColor(Ink.bg)
-                                            .padding(.horizontal, 7).frame(height: 20)
-                                            .background(Capsule().fill(Ink.gold))
-                                        Button("求购") { pick = c; priceText = "\(store.price(c))" }
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundColor(Ink.paper)
-                                            .padding(.horizontal, 7).frame(height: 20)
-                                            .background(Capsule().fill(Color.white.opacity(0.12)))
-                                    }
-                                }
-                            }
-                        }
+                VStack(alignment: .leading, spacing: 10) {
+                    FlowGrid13(cells: tradeCells(), cols: 4, spacing: 10)
+                    if tab == 1 && trade.listings.filter({ $0.mine }).isEmpty {
+                        Text("还没挂单。去「我的仓库」选一张牌挂牌。").font(.system(size: 11)).foregroundColor(Ink.dim)
                     }
                 }
                 .padding(12)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("市场 · 交易行")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("市场 · 交易行")
         .onAppear { trade.settle() }
         .sheet(item: $pick) { c in
             VStack(spacing: 12) {
@@ -410,7 +375,42 @@ struct TradeView: View {
                 }
             }
             .padding(22)
-            .background(Ink.bg.ignoresSafeArea())
+            .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        }
+    }
+
+    private func tradeCells() -> [AnyView] {
+        if tab == 0 {
+            return trade.listings.filter { !$0.mine }.map { l in
+                AnyView(listingCell(l, actionTitle: "买入 \(l.price)") { trade.buy(l) })
+            }
+        } else if tab == 1 {
+            return trade.listings.filter { $0.mine }.map { l in
+                AnyView(listingCell(l, actionTitle: "撤单") { trade.cancel(l) })
+            }
+        } else if tab == 2 {
+            return trade.wants.map { w in
+                AnyView(listingCell(w, actionTitle: "求购 \(w.price)"))
+            }
+        }
+        return store.owned.compactMap { o -> AnyView? in
+            guard let c = CardDB.card(o.id) else { return nil }
+            return AnyView(VStack(spacing: 3) {
+                CardFace(card: c, width: 88, compact: true)
+                Text("×\(o.count)").font(.system(size: 9)).foregroundColor(Ink.dim)
+                HStack(spacing: 4) {
+                    Button("挂单") { pick = c; priceText = "\(store.price(c))" }
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(Ink.bg)
+                        .padding(.horizontal, 7).frame(height: 20)
+                        .background(Capsule().fill(Ink.gold))
+                    Button("求购") { pick = c; priceText = "\(store.price(c))" }
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(Ink.paper)
+                        .padding(.horizontal, 7).frame(height: 20)
+                        .background(Capsule().fill(Color.white.opacity(0.12)))
+                }
+            })
         }
     }
 
@@ -501,7 +501,7 @@ struct ActivityGiftView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.ignoresSafeArea())
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
     }
 }
 
@@ -653,7 +653,7 @@ struct UnitDebugView: View {
         }
         .padding(20)
         .frame(width: 420)
-        .background(Ink.bg.ignoresSafeArea())
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
         .onAppear {
             name = player.name
             hpText = "\(player.hp)"

@@ -245,8 +245,7 @@ struct ProfileView: View {
                                                 .fill(ProfileMeta.claimedToday(acc.id) ? Color.white.opacity(0.08) : Ink.gold))
                         }
                     }
-                    ProgressView(value: Double(ownedKinds), total: Double(max(1, totalCards)))
-                        .progressViewStyle(LinearProgressViewStyle(tint: Ink.gold))
+                    ProgressBar13(value: Double(ownedKinds), total: Double(max(1, totalCards)), tint: Ink.gold)
                 }
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Ink.bg2))
@@ -305,9 +304,8 @@ struct ProfileView: View {
             .padding(18)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("个人中心")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("个人中心")
         .onAppear { nameText = acc.name }
         .sheet(isPresented: $showPicker) {
             ImagePicker { img in
@@ -395,9 +393,8 @@ struct StatsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("战绩")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("战绩")
     }
 
     private func box(_ t: String, _ v: String) -> some View {
@@ -422,26 +419,43 @@ struct RankUpOverlay: View {
     var fromTier: Int
     var toTier: Int
     var onClose: () -> Void
+
+    @State private var t: Double = 0
     @State private var t0 = Date()
     @State private var closed = false
 
     private static let total: Double = 3.2
 
     var body: some View {
-        TimelineView(.animation) { ctx in
-            Canvas { g, size in
-                draw(g, size: size, t: min(1, max(0, ctx.date.timeIntervalSince(t0) / Self.total)))
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let cx = w / 2
+            let cy = h * 0.40
+            ZStack {
+                Color(red: 0.024, green: 0.031, blue: 0.047).opacity(smooth(t / 0.12) * 0.88 * fade)
+                if t > 0.05 { glow(cx: cx, cy: cy) }
+                if t > 0.13 { rays(cx: cx, cy: cy) }
+                ring(from: 0.16, to: 0.70, r0: 62, r1: 150, maxA: 0.75, cx: cx, cy: cy)
+                ring(from: 0.30, to: 0.90, r0: 62, r1: 210, maxA: 0.42, cx: cx, cy: cy)
+                badge(cx: cx, cy: cy)
+                texts(cx: cx, cy: cy, h: h)
             }
+            .frame(width: w, height: h)
         }
+        .edgesIgnoringSafeArea(.all)
         .background(Color.black.opacity(0.001))
         .contentShape(Rectangle())
         .onTapGesture { finish() }
         .onAppear {
             t0 = Date()
+            t = 0
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.total) { finish() }
             SoundPlayer.shared.play("dianwaimai_ok")
         }
-        .ignoresSafeArea()
+        .tickEvery(60) {
+            t = min(1, max(0, Date().timeIntervalSince(t0) / Self.total))
+        }
     }
 
     private func finish() {
@@ -456,119 +470,112 @@ struct RankUpOverlay: View {
         let x = clamp(v), s = 1.9, u = x - 1
         return 1 + u * u * ((s + 1) * u + s)
     }
+    private var fade: Double { 1 - smooth((t - 0.86) / 0.14) }
 
-    private func draw(_ g: GraphicsContext, size: CGSize, t: Double) {
-        let w = size.width, h = size.height
-        let cx = w / 2, cy = h * 0.44
-        let scrim = smooth(t / 0.12) * 0.88
-        let fade = 1 - smooth((t - 0.86) / 0.14)
+    private func glow(cx: CGFloat, cy: CGFloat) -> some View {
+        let a = smooth((t - 0.06) / 0.22) * fade
+        return Circle()
+            .fill(RadialGradient(gradient: Gradient(colors: [
+                Color(red: 1, green: 0.827, blue: 0.478).opacity(0.40 * a),
+                Color(red: 1, green: 0.761, blue: 0.290).opacity(0.13 * a),
+                Color.clear
+            ]), center: .center, startRadius: 0, endRadius: 230))
+            .frame(width: 460, height: 460)
+            .position(x: cx, y: cy)
+    }
 
-        // 1) 暗幕
-        g.fill(Path(CGRect(x: 0, y: 0, width: w, height: h)),
-               with: .color(Color(red: 0.024, green: 0.031, blue: 0.047).opacity(scrim * fade)))
-        if t < 0.06 { return }
-
-        // 2) 背光
-        let glow = smooth((t - 0.06) / 0.22) * fade
-        g.fill(Path(ellipseIn: CGRect(x: cx - 230, y: cy - 230, width: 460, height: 460)),
-               with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.827, blue: 0.478).opacity(0.40 * glow),
-                                                       Color(red: 1, green: 0.761, blue: 0.290).opacity(0.13 * glow),
-                                                       .clear]),
-                                     center: CGPoint(x: cx, y: cy), startRadius: 0, endRadius: 230))
-
-        // 3) 旋转光柱（12 根细长三角，慢转）
-        let rayA = smooth((t - 0.14) / 0.3) * fade * 0.28
-        if rayA > 0.004 {
-            let rot = CGFloat(Date().timeIntervalSince(t0) * 0.012)
-            for i in 0..<12 {
-                let a = CGFloat(i) * .pi / 6 + rot
-                let ca = cos(a), sa = sin(a)
-                func pt(_ dx: CGFloat, _ dy: CGFloat) -> CGPoint {
-                    CGPoint(x: cx + dx * ca - dy * sa, y: cy + dx * sa + dy * ca)
+    private func rays(cx: CGFloat, cy: CGFloat) -> some View {
+        let a = smooth((t - 0.14) / 0.3) * fade * 0.28
+        let rot = t * 3.2
+        return ZStack {
+            ForEach(0..<12, id: \.self) { i in
+                ZStack(alignment: .top) {
+                    Triangle13()
+                        .fill(Color(red: 1, green: 0.851, blue: 0.541).opacity(a))
+                        .frame(width: 22, height: 216)
+                        .offset(y: 240)
                 }
-                var r = Path()
-                r.move(to: pt(-2.4, -58))
-                r.addLine(to: pt(2.4, -58))
-                r.addLine(to: pt(11, -300))
-                r.addLine(to: pt(-11, -300))
-                r.closeSubpath()
-                g.fill(r, with: .color(Color(red: 1, green: 0.851, blue: 0.541).opacity(rayA)))
+                .frame(width: 480, height: 480)
+                .rotationEffect(.degrees(Double(i) * 30 + rot))
             }
         }
+        .frame(width: 480, height: 480)
+        .position(x: cx, y: cy)
+    }
 
-        // 4) 金环扩散（两道）
-        ring(g, cx: cx, cy: cy, from: 0.16, to: 0.70, r0: 62, r1: 150, fade: fade, maxA: 0.75, t: t)
-        ring(g, cx: cx, cy: cy, from: 0.30, to: 0.90, r0: 62, r1: 210, fade: fade, maxA: 0.42, t: t)
+    private func ring(from: Double, to: Double, r0: CGFloat, r1: CGFloat,
+                     maxA: Double, cx: CGFloat, cy: CGFloat) -> some View {
+        let v = clamp((t - from) / (to - from))
+        let e = 1 - (1 - v) * (1 - v)
+        let r = r0 + (r1 - r0) * CGFloat(e)
+        let a = (v > 0 && v < 1) ? (1 - v) * maxA * fade : 0
+        return Circle()
+            .stroke(Color(red: 1, green: 0.827, blue: 0.478).opacity(a),
+                    lineWidth: 3.2 * CGFloat(1 - v) + 0.8)
+            .frame(width: r * 2, height: r * 2)
+            .position(x: cx, y: cy)
+    }
 
-        // 5) 徽章
+    private func badge(cx: CGFloat, cy: CGFloat) -> some View {
         let bp = clamp((t - 0.07) / 0.24)
-        if bp <= 0 { return }
-        let scale = bp < 1 ? 0.5 + 0.5 * backOut(bp) : 1 + 0.018 * sin(Date().timeIntervalSince(t0) / 0.26)
+        let scale = bp < 1 ? 0.5 + 0.5 * backOut(bp) : 1 + 0.018 * sin(t * 12)
         let alphaB = smooth(bp * 2) * fade
         let R = 62 * scale
+        let shortName = RankStore.shorts[min(RankStore.shorts.count - 1, max(0, toTier))]
+        return ZStack {
+            Circle()
+                .fill(RadialGradient(gradient: Gradient(colors: [
+                    Color(red: 1, green: 0.761, blue: 0.290).opacity(0.33 * alphaB),
+                    Color(red: 1, green: 0.761, blue: 0.290).opacity(0.07 * alphaB),
+                    Color.clear
+                ]), center: .center, startRadius: R * 0.42, endRadius: R * 1.9))
+                .frame(width: R * 3.8, height: R * 3.8)
+            Circle()
+                .fill(RadialGradient(gradient: Gradient(colors: [
+                    Color(red: 0.165, green: 0.192, blue: 0.251),
+                    Color(red: 0.067, green: 0.078, blue: 0.106)
+                ]), center: UnitPoint(x: 0.5, y: 0.34), startRadius: 0, endRadius: R * 1.25))
+                .frame(width: R * 1.68, height: R * 1.68)
+            Circle()
+                .stroke(Color(red: 1, green: 0.827, blue: 0.478).opacity(alphaB), lineWidth: 4.5 * scale)
+                .frame(width: R * 2, height: R * 2)
+            Circle()
+                .stroke(Color(red: 1, green: 0.937, blue: 0.761).opacity(0.6 * alphaB), lineWidth: 1.4 * scale)
+                .frame(width: R * 1.76, height: R * 1.76)
+            Text(shortName)
+                .font(.system(size: R * 0.62, weight: .bold))
+                .foregroundColor(Color(red: 1, green: 0.871, blue: 0.604).opacity(alphaB))
+        }
+        .opacity(bp <= 0 ? 0 : 1)
+        .position(x: cx, y: cy)
+    }
 
-        // 外圈发光
-        g.fill(Path(ellipseIn: CGRect(x: cx - R * 1.9, y: cy - R * 1.9, width: R * 3.8, height: R * 3.8)),
-               with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.761, blue: 0.290).opacity(0.33 * alphaB),
-                                                       Color(red: 1, green: 0.761, blue: 0.290).opacity(0.07 * alphaB),
-                                                       .clear]),
-                                     center: CGPoint(x: cx, y: cy), startRadius: R * 0.42, endRadius: R * 1.9))
-        // 金色环
-        g.stroke(Path(ellipseIn: CGRect(x: cx - R, y: cy - R, width: R * 2, height: R * 2)),
-                 with: .color(Color(red: 1, green: 0.827, blue: 0.478).opacity(alphaB)), lineWidth: 4.5 * scale)
-        g.stroke(Path(ellipseIn: CGRect(x: cx - R * 0.88, y: cy - R * 0.88, width: R * 1.76, height: R * 1.76)),
-                 with: .color(Color(red: 1, green: 0.937, blue: 0.761).opacity(0.6 * alphaB)), lineWidth: 1.4 * scale)
-        // 内盘
-        g.fill(Path(ellipseIn: CGRect(x: cx - R * 0.84, y: cy - R * 0.84, width: R * 1.68, height: R * 1.68)),
-               with: .radialGradient(Gradient(colors: [Color(red: 0.165, green: 0.192, blue: 0.251),
-                                                       Color(red: 0.067, green: 0.078, blue: 0.106)]),
-                                     center: CGPoint(x: cx, y: cy - R * 0.3), startRadius: 0, endRadius: R * 1.25))
-        // 段位简称
-        let short = Text(RankStore.shorts[min(RankStore.shorts.count - 1, max(0, toTier))])
-            .font(.system(size: R * 0.62, weight: .bold))
-            .foregroundColor(Color(red: 1, green: 0.871, blue: 0.604).opacity(alphaB))
-        g.draw(g.resolve(short), at: CGPoint(x: cx, y: cy), anchor: .center)
-
-        // 6) 文案
-        drawText(g, "段 位 提 升", size: 17, color: Color(red: 1, green: 0.851, blue: 0.541),
-                 x: cx, y: cy + 118, from: 0.26, dur: 0.12, t: t, fade: fade)
-        drawText(g, RankStore.tiers[min(RankStore.tiers.count - 1, max(0, toTier))], size: 44, color: .white,
-                 x: cx, y: cy + 176, from: 0.34, dur: 0.18, t: t, fade: fade)
+    private func texts(cx: CGFloat, cy: CGFloat, h: CGFloat) -> some View {
+        let toName = RankStore.tiers[min(RankStore.tiers.count - 1, max(0, toTier))]
         let fromName = RankStore.tiers[min(RankStore.tiers.count - 1, max(0, fromTier))]
-        drawText(g, "\(fromName)  →  \(RankStore.tiers[min(RankStore.tiers.count - 1, max(0, toTier))])",
-                 size: 15, color: Color(red: 0.722, green: 0.780, blue: 0.863),
-                 x: cx, y: cy + 210, from: 0.44, dur: 0.14, t: t, fade: fade)
-
-        // 7) 底部提示
         let hintA = smooth((t - 0.62) / 0.2) * fade * 0.55
-        if hintA > 0.01 {
-            let hint = Text("点击任意处继续")
+        return ZStack {
+            line("段 位 提 升", size: 17, color: Color(red: 1, green: 0.851, blue: 0.541),
+                 x: cx, y: cy + 112, from: 0.26, dur: 0.12)
+            line(toName, size: 44, color: .white, x: cx, y: cy + 152, from: 0.34, dur: 0.18)
+            line("\(fromName)  →  \(toName)", size: 15,
+                 color: Color(red: 0.722, green: 0.780, blue: 0.863),
+                 x: cx, y: cy + 190, from: 0.44, dur: 0.14)
+            Text("点击任意处继续")
                 .font(.system(size: 13))
                 .foregroundColor(.white.opacity(hintA))
-            g.draw(g.resolve(hint), at: CGPoint(x: cx, y: h - 22), anchor: .center)
+                .position(x: cx, y: h - 14)
         }
     }
 
-    private func ring(_ g: GraphicsContext, cx: CGFloat, cy: CGFloat,
-                      from: Double, to: Double, r0: CGFloat, r1: CGFloat,
-                      fade: Double, maxA: Double, t: Double) {
-        let v = clamp((t - from) / (to - from))
-        if v <= 0 || v >= 1 { return }
-        let e = 1 - (1 - v) * (1 - v)
-        let r = r0 + (r1 - r0) * CGFloat(e)
-        g.stroke(Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
-                 with: .color(Color(red: 1, green: 0.827, blue: 0.478).opacity((1 - v) * maxA * fade)),
-                 lineWidth: 3.2 * CGFloat(1 - v) + 0.8)
-    }
-
-    private func drawText(_ g: GraphicsContext, _ s: String, size: CGFloat, color: Color,
-                          x: CGFloat, y: CGFloat, from: Double, dur: Double, t: Double, fade: Double) {
+    private func line(_ s: String, size: CGFloat, color: Color,
+                      x: CGFloat, y: CGFloat, from: Double, dur: Double) -> some View {
         let v = clamp((t - from) / dur)
-        if v <= 0 { return }
         let a = smooth(v) * fade
-        let txt = Text(s).font(.system(size: size, weight: .bold)).foregroundColor(color.opacity(a))
-        // 安卓是基线对齐，Canvas 用 center，往上抬 0.35 个字高才对得上
-        g.draw(g.resolve(txt), at: CGPoint(x: x, y: y + (1 - smooth(v)) * 18 - size * 0.35), anchor: .center)
+        return Text(s)
+            .font(.system(size: size, weight: .bold))
+            .foregroundColor(color.opacity(a))
+            .position(x: x, y: y + (1 - smooth(v)) * 18)
     }
 }
 
@@ -626,7 +633,7 @@ struct InviteSheet: View {
         }
         .padding(20)
         .frame(maxWidth: 460)
-        .background(Ink.bg.ignoresSafeArea())
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
     }
 }
 

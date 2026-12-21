@@ -24,7 +24,7 @@ echo "== swiftc: $SWIFTC =="
 echo "== 编译 Swift =="
 "$SWIFTC" \
   -sdk "$SDK_PATH" \
-  -target arm64-apple-ios15.0 \
+  -target arm64-apple-ios13.0 \
   -parse-as-library \
   -module-name Wuzhong \
   -O \

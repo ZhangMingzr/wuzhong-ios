@@ -122,7 +122,12 @@ struct MarketView: View {
     @State private var toast = ""
 
     private let filters = ["全部", "1星", "2星", "3星", "4星", "5星", "未拥有", "≤20", "21-40", "40+"]
-    private let columns = [GridItem(.adaptive(minimum: 96), spacing: 10)]
+    private func marketCells() -> [AnyView] {
+        if tab == 0 {
+            return marketList.map { AnyView(marketCell($0)) }
+        }
+        return bagList.map { AnyView(bagCell($0.card, $0.count)) }
+    }
 
     private var marketList: [Card] {
         var arr = CardDB.all.filter { $0.redStar != true && $0.virtual != true }
@@ -199,25 +204,14 @@ struct MarketView: View {
             .padding(.horizontal, 16)
 
             ScrollView {
-                LazyVGrid(columns: columns, spacing: 10) {
-                    if tab == 0 {
-                        ForEach(marketList) { c in
-                            marketCell(c)
-                        }
-                    } else {
-                        ForEach(bagList) { item in
-                            bagCell(item.card, item.count)
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
+                FlowGrid13(cells: marketCells(), cols: 5, spacing: 10)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
             }
         }
         .padding(.top, 8)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle(tab == 0 ? "市场" : "仓库")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle(tab == 0 ? "市场" : "仓库")
         .onAppear { store.reload() }
     }
 

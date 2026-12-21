@@ -118,9 +118,8 @@ struct FriendsView: View {
             }
         }
         .padding(16)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("好友")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("好友")
     }
 
     private func field(_ t: String, _ b: Binding<String>) -> some View {
@@ -253,7 +252,7 @@ struct AccountBackupView: View {
 
             TextEditor(text: $text)
                 .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(Ink.paper)
+                .foregroundColor(Ink.paper)
                 .frame(width: 520, height: 150)
                 .padding(6)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Ink.bg2))
@@ -264,9 +263,8 @@ struct AccountBackupView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.bg.ignoresSafeArea())
-        .navigationTitle("备份")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Ink.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarTitle("备份")
     }
 }
 
