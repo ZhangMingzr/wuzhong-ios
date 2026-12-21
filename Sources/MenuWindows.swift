@@ -133,13 +133,19 @@ extension StartWindow {
 struct SettingsWindow: View {
     var onClose: () -> Void
     @State private var route: String? = nil
+    @ObservedObject var account = AccountStore.shared
+    @State private var draftName: String = ""
+    @State private var loaded = false
 
     var body: some View {
-        WindowPanel(width: 720, height: 340, onClose: onClose) {
+        WindowPanel(width: 720, height: 560, onClose: onClose) {
             ZStack {
                 VStack(spacing: 0) {
                     HStack {
-                        Text("设置").font(.system(size: 18, weight: .heavy)).foregroundColor(Ink.paper)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("设置").font(.system(size: 18, weight: .heavy)).foregroundColor(Ink.paper)
+                            Text("个人资料 · 画面 · 声音 · 操作").font(.system(size: 10)).foregroundColor(Ink.dim)
+                        }
                         Spacer()
                         Button(action: onClose) {
                             Text("✕").font(.system(size: 14, weight: .bold)).foregroundColor(Ink.dim)
@@ -148,8 +154,27 @@ struct SettingsWindow: View {
                     }
                     .padding(.bottom, 8)
                     ScrollView {
-                        SettingsScreenBody(route: $route)
+                        SettingsScreenBody(route: $route, draftName: $draftName)
                     }
+                    HStack(spacing: 8) {
+                        Button { onClose() } label: {
+                            Text("取消").font(.system(size: 14, weight: .bold)).foregroundColor(Ink.paper)
+                                .frame(maxWidth: .infinity).frame(height: 46)
+                                .background(RoundedRectangle(cornerRadius: 10).fill(Ink.bg2))
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        Button {
+                            let n = draftName.trimmingCharacters(in: .whitespaces)
+                            if !n.isEmpty { account.rename(n) }
+                            onClose()
+                        } label: {
+                            Text("保存").font(.system(size: 14, weight: .heavy)).foregroundColor(Color(red: 0.133, green: 0.063, blue: 0))
+                                .frame(maxWidth: .infinity).frame(height: 46)
+                                .background(RoundedRectangle(cornerRadius: 10).fill(Ink.gold))
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                    .padding(.top, 10)
                 }
                 if let r = route {
                     WindowPanel(width: 600, height: 320, onClose: { route = nil }) {
@@ -168,6 +193,7 @@ struct SettingsWindow: View {
                 }
             }
         }
+        .onAppear { if !loaded { draftName = account.current.name; loaded = true } }
     }
 
     private func routeTitle(_ r: String) -> String {

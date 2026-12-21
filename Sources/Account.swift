@@ -273,122 +273,106 @@ struct AccountView: View {
 
 struct SettingsScreenBody: View {
     @Binding var route: String?
-    @AppStorage("sfx_on") private var sfxOn: Bool = true
+    @ObservedObject var account = AccountStore.shared
+    @Binding var draftName: String
     @AppStorage("bgm_on") private var bgmOn: Bool = true
-    @AppStorage("vibrate_on") private var vibrateOn: Bool = true
-    @AppStorage("strong_fx") private var strongFx: Bool = false
-    @AppStorage("card_anim") private var cardAnim: Bool = false
+    @AppStorage("sfx_on") private var sfxOn: Bool = true
     @AppStorage("fx_master") private var fxMaster: Bool = true
     @AppStorage("kb_mode") private var kbMode: Bool = false
     @AppStorage("wz_copy_fix") private var copyFix: Bool = true
-    @AppStorage("wz_ai_level") private var aiLevel: Int = 1
     @AppStorage("wz_card_scale") private var cardScale: Double = 1.0
+    @AppStorage("wz_battle_scale") private var battleScale: Double = 1.0
 
     var body: some View {
-        HStack(alignment: .top, spacing: 20) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("声音").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper)
-                Toggle("音效", isOn: $sfxOn)
-                    .foregroundColor(Ink.paper)
-                    .onChange13(of: sfxOn) { v in
-                        if v { SoundPlayer.shared.play("hit1") }
+        VStack(alignment: .leading, spacing: 10) {
+            // 开关区置顶：顺序与默认值照安卓设置弹窗
+            switchRow("背景音乐", nil, bgmOn) { v in
+                bgmOn = v; SoundPlayer.shared.refreshBGM()
+            }
+            switchRow("音效", nil, sfxOn) { sfxOn = $0 }
+            switchRow("战斗特效", "一个开关管所有战斗表现：出牌从手里飞到战场、命中冲击圈与红闪、伤害和回血飘字、防御护罩。默认打开，觉得卡就关掉", fxMaster) { fxMaster = $0 }
+            switchRow("外接键盘模式", "W/S、↑/↓ 上下选手牌；A/D、←/→ 左右选手牌；数字键 1~9 选对应位置手牌，空格/Enter 确认出牌，ESC 取消，R 重新开始，T 训练场，Q 仓库取牌，P 暂停", kbMode) { kbMode = $0 }
+            switchRow("硬盘无限复制修复", "bug 修了是 bug，不修是特性", copyFix) { copyFix = $0 }
+
+            Text("名字：").font(.system(size: 12)).foregroundColor(Color(red: 0.8, green: 0.8, blue: 0.87))
+            TextField("输入你的名字", text: $draftName)
+                .textFieldStyle(PlainTextFieldStyle())
+                .foregroundColor(Ink.paper)
+                .padding(.horizontal, 12).frame(height: 38)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Ink.bg2))
+
+            Text("选头像：").font(.system(size: 12)).foregroundColor(Color(red: 0.8, green: 0.8, blue: 0.87))
+            HStack(spacing: 10) {
+                ForEach(0..<avatarColors.count, id: \.self) { i in
+                    Button { account.setAvatar(i) } label: {
+                        Circle().fill(avatarColors[i]).frame(width: 34, height: 34)
+                            .overlay(Circle().stroke(account.current.avatar == i ? Color.white : Color.clear, lineWidth: 2))
                     }
-                Toggle("背景音乐", isOn: $bgmOn)
-                Button { route = "crash" } label: {
-                    HStack {
-                        Text("崩溃日志").font(.system(size: 13)).foregroundColor(Ink.paper)
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundColor(Ink.dim)
-                    }
-                    .padding(.horizontal, 10).frame(height: 34)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Ink.bg2))
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+
+            sliderRow("牌大小", scale: $cardScale)
+            sliderRow("战场牌大小", scale: $battleScale)
+
+            Text("更多").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper).padding(.top, 4)
+            FlowGrid13(cells: [
+                AnyView(moreButton("draw", "抽卡 \(DrawStore.shared.tickets)")),
+                AnyView(moreButton("trade", "交易行")),
+                AnyView(moreButton("rank", "排位")),
+                AnyView(moreButton("redeem", "兑换码")),
+                AnyView(moreButton("friends", "好友")),
+                AnyView(moreButton("backup", "备份")),
+                AnyView(moreButton("about", "关于"))
+            ], cols: 2, spacing: 8)
+            Text("版本 1.0 · 牌库 \(CardDB.count) 张").font(.system(size: 10)).foregroundColor(Ink.dim)
+        }
+        .padding(16)
+    }
+
+    private func switchRow(_ title: String, _ sub: String?, _ checked: Bool, _ onChange: @escaping (Bool) -> Void) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 14.5, weight: .semibold)).foregroundColor(Ink.paper)
+                if let sub = sub {
+                    Text(sub).font(.system(size: 11)).foregroundColor(Ink.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer()
+            Toggle("", isOn: Binding(get: { checked }, set: onChange))
+                .labelsHidden()
+        }
+        .padding(.horizontal, 15).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.078, green: 0.11, blue: 0.157))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(red: 0.663, green: 0.776, blue: 0.910).opacity(0.13), lineWidth: 1)))
+    }
+
+    private func sliderRow(_ title: String, scale: Binding<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title).font(.system(size: 12)).foregroundColor(Ink.paper)
+                Spacer()
+                Text("\(Int(round(scale.wrappedValue * 100)))%").font(.system(size: 11, weight: .bold)).foregroundColor(Ink.gold)
+                Button { scale.wrappedValue = 1.0 } label: {
+                    Text("还原").font(.system(size: 10, weight: .bold)).foregroundColor(Ink.paper)
+                        .padding(.horizontal, 8).frame(height: 24)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Ink.bg2))
                 }
                 .buttonStyle(PlainButtonStyle())
-                    .foregroundColor(Ink.paper)
-                    .onChange13(of: bgmOn) { _ in SoundPlayer.shared.refreshBGM() }
-                Toggle("震动反馈", isOn: $vibrateOn)
-                    .foregroundColor(Ink.paper)
             }
-            .frame(width: 240)
-
-            VStack(alignment: .leading, spacing: 14) {
-                Text("画面").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper)
-                Toggle("战斗特效（总开关）", isOn: $fxMaster)
-                    .foregroundColor(Ink.paper)
-                    .onChange13(of: fxMaster) { v in
-                        strongFx = v
-                        cardAnim = v
-                    }
-                Toggle("更强打击效果", isOn: $strongFx).foregroundColor(Ink.paper).disabled(!fxMaster)
-                Toggle("出牌动画", isOn: $cardAnim).foregroundColor(Ink.paper).disabled(!fxMaster)
-                Toggle("外接键盘模式", isOn: $kbMode).foregroundColor(Ink.paper)
-                HStack(spacing: 8) {
-                    Text("AI 难度").font(.system(size: 12)).foregroundColor(Ink.paper)
-                    ForEach(Array(["简单", "普通", "困难"].enumerated()), id: \.offset) { i, t in
-                        Button { aiLevel = i } label: {
-                            Text(t)
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(aiLevel == i ? Ink.bg : Ink.paper)
-                                .padding(.horizontal, 10).frame(height: 26)
-                                .background(Capsule().fill(aiLevel == i ? Ink.gold : Color.white.opacity(0.08)))
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                    Spacer()
-                }
-                HStack(spacing: 8) {
-                    Text("手牌大小").font(.system(size: 12)).foregroundColor(Ink.paper)
-                    ForEach(Array([("小", 0.85), ("中", 1.0), ("大", 1.18)].enumerated()), id: \.offset) { i, o in
-                        Button { cardScale = o.1 } label: {
-                            Text(o.0)
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(abs(cardScale - o.1) < 0.02 ? Ink.bg : Ink.paper)
-                                .padding(.horizontal, 10).frame(height: 26)
-                                .background(Capsule().fill(abs(cardScale - o.1) < 0.02 ? Ink.gold : Color.white.opacity(0.08)))
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                    Spacer()
-                }
-                Toggle("硬盘无限复制修复", isOn: $copyFix).foregroundColor(Ink.paper)
-                Text("关掉「硬盘无限复制修复」后，硬盘每次出手都按满次数算（老版本的无限复制特性）。")
-                    .font(.system(size: 10))
-                    .foregroundColor(Ink.dim)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("更强打击效果：挨打时战场抖屏加闪红；出牌动画：牌从手牌滑进战场。")
-                    .font(.system(size: 11))
-                    .foregroundColor(Ink.dim)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(width: 260)
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("更多").font(.system(size: 15, weight: .bold)).foregroundColor(Ink.paper)
-                FlowGrid13(cells: [
-                    AnyView(moreButton("draw", "抽卡 \(DrawStore.shared.tickets)")),
-                    AnyView(moreButton("trade", "交易行")),
-                    AnyView(moreButton("rank", "排位")),
-                    AnyView(moreButton("redeem", "兑换码")),
-                    AnyView(moreButton("friends", "好友")),
-                    AnyView(moreButton("backup", "备份")),
-                    AnyView(moreButton("about", "关于"))
-                ], cols: 2, spacing: 8)
-                Text("版本 1.0 · 牌库 \(CardDB.count) 张").font(.system(size: 10)).foregroundColor(Ink.dim)
-                Spacer()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Slider(value: scale, in: 0.7...1.3, step: 0.01)
         }
-        .onAppear { SoundPlayer.shared.refreshBGM() }
     }
 
     private func moreButton(_ key: String, _ title: String) -> some View {
         Button { route = key } label: {
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(Ink.paper)
-                .frame(maxWidth: .infinity).frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: 7).fill(Ink.bg2))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.08), lineWidth: 1))
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundColor(Ink.paper)
+            .frame(maxWidth: .infinity).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Ink.bg2))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.08), lineWidth: 1))
         }
         .buttonStyle(PlainButtonStyle())
     }

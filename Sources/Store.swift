@@ -465,7 +465,7 @@ struct MarketView: View {
         .opacity(soldOut ? 0.38 : 1)
         .background(RoundedRectangle(cornerRadius: 7)
             .fill(on ? MColor.orange.opacity(0.20) : Color.white.opacity(0.08))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(on ? MColor.orange : Color.white.opacity(0.10), lineWidth: on ? 2 : 1)))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(on ? MColor.orange : Color.white.opacity(0.10), lineWidth: on ? 1.5 : 1)))
     }
 
     // MARK: 右栏（详情 / 数量 / 买卖）
@@ -519,11 +519,19 @@ struct MarketView: View {
             qtyRow(unit: unit, tradeIn: need > 0 && tab == 0, verb: tab == 0 ? "购买" : "出售", sumText: sumText)
 
             if tab == 0 {
-                kv("单价", need > 0 ? "五中币买不到" : "\(unit) 五中币", need > 0 ? MColor.dim : MColor.gold)
-                if need > 0 { kv("团刊持有", "\(store.tradeInHave(c)) 张", MColor.text) }
-                kv("在售", "充足", MColor.text)
-                kv("已拥有", "\(have) 张", MColor.dim)
-                kvRow("合计", sumText, need > 0 ? Color(red: 0.624, green: 0.816, blue: 0.941) : MColor.gold)
+                if need > 0 {
+                    let tkHave = store.tradeInHave(c)
+                    kv("单价", "五中币买不到", MColor.dim)
+                    kv("兑换价", "\(need) 张团刊", Color(red: 0.624, green: 0.816, blue: 0.941))
+                    kv("已拥有", "\(have) 张", MColor.dim)
+                    kv("仓库团刊", "\(tkHave) 张", tkHave >= need ? MColor.text : Color(red: 0.914, green: 0.522, blue: 0.478))
+                    kvRow("合计", sumText, Color(red: 0.624, green: 0.816, blue: 0.941))
+                } else {
+                    kv("单价", "\(unit) 五中币", MColor.gold)
+                    kv("在售", "充足", MColor.text)
+                    kv("已拥有", "\(have) 张", MColor.dim)
+                    kvRow("合计", sumText, MColor.gold)
+                }
             } else if tab == 1 {
                 kv("出售单价", "\(unit) 五中币", MColor.green)
                 kv("仓库持有", "\(have) 张", MColor.text)
@@ -621,13 +629,24 @@ struct MarketView: View {
             disabled = true
             label = "仅查看"
         }
+        let buttonBg: Color
+        let buttonFg: Color
+        if tab == 1 {
+            buttonBg = disabled ? MColor.panel2 : MColor.sellBtn
+            buttonFg = .white
+        } else if tradeIn {
+            buttonBg = disabled ? Color(red: 0.102, green: 0.129, blue: 0.188) : Color(red: 0.184, green: 0.435, blue: 0.639)
+            buttonFg = .white
+        } else {
+            buttonBg = disabled ? MColor.panel2 : MColor.orange
+            buttonFg = Color(red: 0.133, green: 0.063, blue: 0)
+        }
         return Button {
             if tab == 0 { buy(c) } else if tab == 1 { sell(c) }
         } label: {
-            Text(label).font(.system(size: 12, weight: .heavy)).foregroundColor(tab == 0 ? Color(red: 0.133, green: 0.063, blue: 0) : Color.white)
+            Text(label).font(.system(size: 12, weight: .heavy)).foregroundColor(buttonFg)
                 .frame(maxWidth: .infinity).frame(height: 38)
-                .background(RoundedRectangle(cornerRadius: 8).fill(disabled ? MColor.panel2 : (tab == 0 ? MColor.orange : MColor.sellBtn)))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.4), lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 8).fill(buttonBg))
         }
         .buttonStyle(PlainButtonStyle())
         .disabled(disabled)

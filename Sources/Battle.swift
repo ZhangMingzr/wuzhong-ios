@@ -359,10 +359,10 @@ struct BattleView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     if let c = engine.battleCard {
-                        CardFace(card: c, width: 79.7)          // 安卓战场牌基准高 120dp
+                        CardFace(card: c, width: 79.7 * battleScale)          // 安卓战场牌基准高 120dp
                             .offset(y: cardSlide)
                         if let d = engine.battleDefenseCard {
-                            CardFace(card: d, width: 62)
+                            CardFace(card: d, width: 62 * battleScale)
                         }
                     } else {
                         Text(engine.myTurn ? "轮到你了，点下面的牌出" : "等待 \(engine.turnPlayerName) 行动…")
@@ -458,7 +458,12 @@ struct BattleView: View {
 
     private var cardScale: CGFloat {
         let v = UserDefaults.standard.object(forKey: "wz_card_scale") as? Double ?? 1.0
-        return CGFloat(min(1.25, max(0.75, v)))
+        return CGFloat(min(1.3, max(0.7, v)))
+    }
+
+    private var battleScale: CGFloat {
+        let v = UserDefaults.standard.object(forKey: "wz_battle_scale") as? Double ?? 1.0
+        return CGFloat(min(1.3, max(0.7, v)))
     }
 
     private var handRow: some View {
