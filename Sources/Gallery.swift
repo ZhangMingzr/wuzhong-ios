@@ -7,7 +7,6 @@ struct GalleryView: View {
     @State private var sort: String = "默认"
 
     private let filters = ["全部", "攻击", "防御", "控制", "装备", "功能", "大秦", "三国", "红星"]
-    private let columns = [GridItem(.adaptive(minimum: 92), spacing: 12)]
 
     private var list: [Card] {
         var arr = CardDB.pool
