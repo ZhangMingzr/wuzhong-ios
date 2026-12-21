@@ -9,14 +9,18 @@ enum Art {
     static func ui(_ name: String) -> UIImage? {
         lock.lock(); defer { lock.unlock() }
         if let c = cache[name] { return c }
+        // 与安卓 loadCard 一致的别名：牌 id 与贴图文件名不同的两张
+        let alias = ["502jiaoshui": "n502jiaoshui",
+                     "naichabing": "mixuebingbingnaicha"]
+        let resolve = alias[name] ?? name
         var img: UIImage? = nil
         for ext in ["jpg", "png", "jpeg"] {
-            if let url = Bundle.main.url(forResource: name, withExtension: ext),
+            if let url = Bundle.main.url(forResource: resolve, withExtension: ext),
                let d = try? Data(contentsOf: url), let i = UIImage(data: d) {
                 img = i; break
             }
         }
-        if img == nil { img = UIImage(named: name) }
+        if img == nil { img = UIImage(named: resolve) }
         if let i = img { cache[name] = i }
         return img
     }

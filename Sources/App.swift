@@ -157,21 +157,22 @@ struct MenuView: View {
                     .frame(maxWidth: .infinity, alignment: .topTrailing)
                     .padding(.trailing, 20).padding(.top, 12)
 
-                    // 左列功能：行高按屏幕高度算，5 行必须全部塞进来（照安卓 rowH）
-                    let rowH = max(36, min(52, (geo.size.height - 84 - 78 - 24) / 5))
-                    VStack(spacing: 6) {
-                        Button { startTraining = true; startMode = mode } label: { menuRow("target", "训练场", nil, h: rowH) }
-                            .buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: NetMenuView()) { menuRow("people", "联机对战", nil, h: rowH) }
-                            .buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: MarketView()) { menuRow("crate", "市场", "交易行 · 挂单", h: rowH, withCoin: true) }
-                            .buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: GalleryView()) { menuRow("cards", "图鉴", "全部牌 · 技能说明", h: rowH) }
-                            .buttonStyle(PlainButtonStyle())
-                        Button { showSettings = true } label: { menuRow("gear", "设置", nil, h: rowH) }
-                            .buttonStyle(PlainButtonStyle())
+                    // 左列功能：照安卓做成可上下滑动的列表，行高保持自然，小屏不压缩挤没
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 6) {
+                            Button { startTraining = true; startMode = mode } label: { menuRow("target", "训练场", nil, h: 48) }
+                                .buttonStyle(PlainButtonStyle())
+                            NavigationLink(destination: NetMenuView()) { menuRow("people", "联机对战", nil, h: 48) }
+                                .buttonStyle(PlainButtonStyle())
+                            NavigationLink(destination: MarketView()) { menuRow("crate", "市场", "交易行 · 挂单", h: 48, withCoin: true) }
+                                .buttonStyle(PlainButtonStyle())
+                            NavigationLink(destination: GalleryView()) { menuRow("cards", "图鉴", "全部牌 · 技能说明", h: 48) }
+                                .buttonStyle(PlainButtonStyle())
+                            Button { showSettings = true } label: { menuRow("gear", "设置", nil, h: 48) }
+                                .buttonStyle(PlainButtonStyle())
+                        }
+                        .frame(width: 206)
                     }
-                    .frame(width: 206)
                     .padding(.leading, 22).padding(.top, 84)
 
                     // 底部模式条（照安卓 buildTabRow：36 高、圆角 8、选中橙渐变、未选中深灰渐变）
@@ -186,10 +187,10 @@ struct MenuView: View {
                                 modeTab(title: p.name, icon: "cards", selected: customPack?.id == p.id) {
                                     modeRaw = ModeKind.classic.rawValue
                                     customPack = p
-                                    lab.activePackId = p.id
-                                }
+                                    lab.activePackId = p.id                                }
                             }
                         }
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .padding(.leading, 20)
