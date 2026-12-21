@@ -388,33 +388,29 @@ struct BattleView: View {
 
 
     private var logBox: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(Array(engine.logLines.enumerated()), id: \.offset) { idx, line in
-                        Text(line)
-                            .font(.system(size: 11))
-                            .foregroundColor(.white.opacity(0.82))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .id(idx)
-                    }
-                }
-                .padding(6)
+        let lines = Array(engine.logLines.suffix(3))
+        return VStack(alignment: .leading, spacing: 1) {
+            Spacer(minLength: 0)
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.white.opacity(0.82))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxHeight: .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(red: 0.063, green: 0.078, blue: 0.118).opacity(0.60))
-            )
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.1), lineWidth: 1))
-            .onChange13(of: engine.gameOver) { over in
-                if over { settleRewards() }
-            }
-            .onChange13(of: engine.logLines.count) { _ in
-                if let last = engine.logLines.indices.last {
-                    withAnimation { proxy.scrollTo(last, anchor: .bottom) }
-                }
-            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 40, alignment: .bottom)
+        .clipped()
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color(red: 0.063, green: 0.078, blue: 0.118).opacity(0.60))
+        )
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.1), lineWidth: 1))
+        .onChange13(of: engine.gameOver) { over in
+            if over { settleRewards() }
         }
     }
 
