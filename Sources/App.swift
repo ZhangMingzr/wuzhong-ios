@@ -1,14 +1,19 @@
 import SwiftUI
 import UIKit
 
-@main
-struct WuzhongApp: App {
-    init() { CrashLog.install() }
+// iOS 13 没有 App/Scene（那是 iOS 14 的），走经典 AppDelegate + UIHostingController
+@UIApplicationMain
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
 
-    var body: some Scene {
-        WindowGroup {
-            RootView()
-        }
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        CrashLog.install()
+        let w = UIWindow(frame: UIScreen.main.bounds)
+        w.rootViewController = UIHostingController(rootView: RootView())
+        w.makeKeyAndVisible()
+        window = w
+        return true
     }
 }
 
