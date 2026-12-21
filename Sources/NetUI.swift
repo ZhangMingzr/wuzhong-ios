@@ -379,26 +379,20 @@ struct NetBattleView: View {
             }
             .frame(height: 100)
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 3) {
-                        ForEach(Array(snap.log.enumerated()), id: \.offset) { i, l in
-                            Text(l).font(.system(size: 10))
-                                .foregroundColor(.white.opacity(0.8))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .id(i)
-                        }
-                    }
-                    .padding(6)
-                }
-                .frame(height: 92)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Ink.bg2.opacity(0.7)))
-                .onChange13(of: snap.log.count) { _ in
-                    if let last = snap.log.indices.last {
-                        withAnimation { proxy.scrollTo(last, anchor: .bottom) }
-                    }
+            VStack(alignment: .leading, spacing: 2) {
+                Spacer(minLength: 0)
+                ForEach(Array(snap.log.suffix(5).enumerated()), id: \.offset) { _, l in
+                    Text(l).font(.system(size: 10))
+                        .foregroundColor(.white.opacity(0.8))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 92, alignment: .bottom)
+            .clipped()
+            .background(RoundedRectangle(cornerRadius: 8).fill(Ink.bg2.opacity(0.7)))
         }
     }
 

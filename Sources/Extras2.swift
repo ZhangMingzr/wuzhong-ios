@@ -250,9 +250,7 @@ struct AccountBackupView: View {
                 }
             }
 
-            TextEditor(text: $text)
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundColor(Ink.paper)
+            TextArea13(text: $text, fontSize: 10)
                 .frame(width: 520, height: 150)
                 .padding(6)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Ink.bg2))
