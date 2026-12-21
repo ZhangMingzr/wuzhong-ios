@@ -73,7 +73,7 @@ enum TreeDumper {
         if let iv = v as? UIImageView, let img = iv.image {
             NSLog("[IV] depth=\(depth) frame=\(iv.frame) img=\(img.size) mode=\(iv.contentMode) clips=\(iv.clipsToBounds)")
         }
-        for s in v.subviews { walk(s, depth + 1) }
+        for s in v.subviews { walk(s, depth: depth + 1) }
     }
 }
 
