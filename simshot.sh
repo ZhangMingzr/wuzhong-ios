@@ -46,7 +46,10 @@ xcrun simctl boot "$DEVICE_UID" || true
 xcrun simctl bootstatus "$DEVICE_UID" -b || true
 xcrun simctl install booted "$APP_DIR"
 xcrun simctl spawn booted defaults write "$BUNDLE_ID" wz_sim_battle -string 1
-xcrun simctl launch booted "$BUNDLE_ID"
+xcrun simctl launch --console booted "$BUNDLE_ID" > /tmp/console.log 2>&1 &
+LAUNCH_PID=$!
 sleep 6
 xcrun simctl io booted screenshot /tmp/battle.png
+kill $LAUNCH_PID 2>/dev/null || true
 echo "== 截图完成 /tmp/battle.png =="
+cat /tmp/console.log

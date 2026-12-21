@@ -15,9 +15,11 @@ jobs:
       - name: 模拟器编译并截图
         run: bash simshot.sh
 
-      - name: 上传对局截图
+      - name: 上传对局截图与日志
         uses: actions/upload-artifact@v4
         with:
           name: battle-shot
-          path: /tmp/battle.png
+          path: |
+            /tmp/battle.png
+            /tmp/console.log
           if-no-files-found: error

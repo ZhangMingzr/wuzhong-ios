@@ -139,6 +139,7 @@ struct BattleView: View {
         .onAppear {
             // 安卓：从主菜单进训练场，落地就直接开调试面板
             if engine.training { showTraining = true }
+            NSLog("[BATTLE] hand=\(engine.me.hand.count) battle=\(engine.battleCard?.id ?? "nil") players=\(engine.players.count) mode=\(engine.mode.rawValue)")
         }
         .overlay13 { if showWarehouse { warehouseWindow } }
         .sheet(isPresented: $showUpdateNote) { UpdateNoticeView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.edgesIgnoringSafeArea(.all)) }
@@ -1042,6 +1043,9 @@ struct CardFace: View {
             RoundedRectangle(cornerRadius: max(3, cw * 0.05))
                 .stroke(Color.white.opacity(0.18), lineWidth: 1)
         )
+        .onAppear {
+            NSLog("[CARD] id=\(card.id) w=\(width) cw=\(cw)")
+        }
     }
 }
 
