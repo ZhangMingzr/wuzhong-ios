@@ -80,7 +80,7 @@ struct WelcomeView: View {
             LinearGradient(colors: [Color(red: 0.18, green: 0.34, blue: 0.53).opacity(0.35), .clear],
                            startPoint: .top, endPoint: .bottom)
                 .frame(height: 110)
-                .ignoresSafeArea(edges: .top)
+                .edgesIgnoringSafeArea(.top)
             header
             HStack(alignment: .top, spacing: 18) {
                 leftPane.frame(width: 250, alignment: .leading)
