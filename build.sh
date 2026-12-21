@@ -40,6 +40,9 @@ cp Resources/Icon-60@2x.png "$APP_DIR/"
 cp Resources/Icon-60@3x.png "$APP_DIR/"
 cp Resources/Icon-1024.png "$APP_DIR/"
 cp Resources/Info.plist "$APP_DIR/Info.plist"
+
+# 启动屏必须编译进包，否则 iOS 会把 App 按 320×480 兼容模式放大（缺失启动屏 = 整屏内容被暴力拉大）
+xcrun ibtool --compile "$APP_DIR/LaunchScreen.storyboardc" Resources/LaunchScreen.storyboard
 printf 'APPL????' > "$APP_DIR/PkgInfo"
 
 # 牌面贴图放 bundle 根目录，UIImage(named:) 才能直接按 id 取到
