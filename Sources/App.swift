@@ -164,7 +164,7 @@ struct MenuView: View {
                             .buttonStyle(PlainButtonStyle())
                         NavigationLink(destination: NetMenuView()) { menuRow("people", "联机对战", nil, h: rowH) }
                             .buttonStyle(PlainButtonStyle())
-                        NavigationLink(destination: MarketView()) { menuRow("crate", "市场", "交易行 · 挂单", h: rowH) }
+                        NavigationLink(destination: MarketView()) { menuRow("crate", "市场", "交易行 · 挂单", h: rowH, withCoin: true) }
                             .buttonStyle(PlainButtonStyle())
                         NavigationLink(destination: GalleryView()) { menuRow("cards", "图鉴", "全部牌 · 技能说明", h: rowH) }
                             .buttonStyle(PlainButtonStyle())
@@ -289,7 +289,7 @@ struct MenuView: View {
         .onChange13(of: modeRaw) { _ in refillFan() }
     }
 
-    private func menuRow(_ icon: String, _ title: String, _ sub: String?, h: CGFloat = 48) -> some View {
+    private func menuRow(_ icon: String, _ title: String, _ sub: String?, h: CGFloat = 48, withCoin: Bool = false) -> some View {
         let big = h >= 50
         return HStack(spacing: 11) {
             ZStack {
@@ -297,17 +297,28 @@ struct MenuView: View {
                     .fill(LinearGradient(colors: [Color(red: 1, green: 0.612, blue: 0.243),
                                                   Color(red: 0.839, green: 0.290, blue: 0.031)],
                                          startPoint: .top, endPoint: .bottom))
-                AndroidIcon(kind: icon, tint: UIColor(red: 0.15, green: 0.07, blue: 0.04, alpha: 1))
-                    .frame(width: big ? 21 : 18, height: big ? 21 : 18)
+                AndroidIcon(kind: icon, tint: UIColor(red: 0.949, green: 0.965, blue: 0.988, alpha: 1))
+                    .frame(width: big ? 18 : 16, height: big ? 18 : 16)
             }
             .frame(width: big ? 34 : 30, height: big ? 34 : 30)
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.system(size: 14, weight: .bold)).foregroundColor(Ink.paper)
+                Text(title).font(.system(size: big ? 15.5 : 14.5, weight: .bold)).foregroundColor(Color(red: 0.953, green: 0.965, blue: 0.984))
                 if let sub = sub {
-                    Text(sub).font(.system(size: 9)).foregroundColor(Ink.dim)
+                    Text(sub).font(.system(size: big ? 9 : 8.5)).foregroundColor(Color(red: 0.541, green: 0.573, blue: 0.643))
                 }
             }
             Spacer()
+            if withCoin {
+                HStack(spacing: 4) {
+                    Circle().fill(Color(red: 1, green: 0.808, blue: 0.424)).frame(width: 11, height: 11)
+                    Text("\(account.current.coins)").font(.system(size: 10, weight: .bold)).foregroundColor(Color(red: 1, green: 0.808, blue: 0.424))
+                }
+                .padding(.horizontal, 5).padding(.vertical, 3)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color(red: 1, green: 0.733, blue: 0.235).opacity(0.11))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(red: 0.965, green: 0.749, blue: 0.353).opacity(0.59), lineWidth: 1)))
+            } else {
+                Text("›").font(.system(size: 16, weight: .bold)).foregroundColor(Color.white.opacity(0.6))
+            }
         }
         .padding(.leading, 8)
         .padding(.trailing, 12)
@@ -349,7 +360,7 @@ struct MenuView: View {
                                            startPoint: .top, endPoint: .bottom))
             )
             .overlay(RoundedRectangle(cornerRadius: 8)
-                .stroke(selected ? Color(red: 1, green: 0.804, blue: 0.588) : Color.white.opacity(0.15), lineWidth: 1))
+                .stroke(selected ? Color(red: 0.8, green: 1, blue: 0.839) : Color.white.opacity(0.15), lineWidth: 1))
             .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
         }
         .buttonStyle(PlainButtonStyle())

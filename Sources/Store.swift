@@ -376,8 +376,8 @@ struct MarketView: View {
                 Text("\(count)").font(.system(size: 9)).foregroundColor(on ? MColor.gold : MColor.dim)
             }
             .padding(.horizontal, 7).frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color(red: 0.20, green: 0.051, blue: 0.012).opacity(0.55) : Color.clear)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(on ? Color(red: 1, green: 0.769, blue: 0.541).opacity(0.6) : Color.clear, lineWidth: 1)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(on ? MColor.orange.opacity(0.20) : Color.clear)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(on ? MColor.orange : Color.clear, lineWidth: 1)))
         }
         .buttonStyle(PlainButtonStyle())
         .padding(.bottom, 3)
@@ -464,7 +464,7 @@ struct MarketView: View {
         .frame(height: 104)
         .opacity(soldOut ? 0.38 : 1)
         .background(RoundedRectangle(cornerRadius: 7)
-            .fill(on ? Color(red: 0.941, green: 0.478, blue: 0.094).opacity(0.20) : Color.white.opacity(0.08))
+            .fill(on ? MColor.orange.opacity(0.20) : Color.white.opacity(0.08))
             .overlay(RoundedRectangle(cornerRadius: 7).stroke(on ? MColor.orange : Color.white.opacity(0.10), lineWidth: on ? 2 : 1)))
     }
 
