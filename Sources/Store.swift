@@ -86,210 +86,568 @@ final class CardStore: ObservableObject {
         return true
     }
 
-    // 价格：按星级定，红星不卖也不买
+    // 市场价：照安卓 Store.marketPrice —— 红星按一颗星 150，其余按星级×10
     func price(_ card: Card) -> Int {
-        switch card.starCount {
-        case 1: return 60
-        case 2: return 150
-        case 3: return 320
-        case 4: return 700
-        default: return 1500
-        }
+        if card.redStar == true { return max(1, card.stars ?? 1) * 150 }
+        return max(0, card.stars ?? 1) * 10
     }
 
-    func sellPrice(_ card: Card) -> Int { max(10, price(card) / 2) }
+    // 出售价：照安卓 Store.sellPrice —— 技能固定售价优先；红星按 150/星折 5；其余 星级×10-5（最低 1）
+    func sellPrice(_ card: Card) -> Int {
+        if let fixed = card.skillList.first(where: { $0.sell != nil && $0.sell! > 0 })?.sell {
+            return fixed
+        }
+        if card.redStar == true { return max(1, (card.stars ?? 1) * 150 - 5) }
+        if (card.stars ?? 1) <= 0 { return 0 }
+        return max(1, (card.stars ?? 1) * 10 - 5)
+    }
+
+    // 只能拿团刊换、五中币买不到的牌（超级棉手套）：换一张要几个团刊，不是这类返回 0
+    func tradeInNeed(_ card: Card) -> Int {
+        card.id == "chaojimianshoutao" ? 1 : 0
+    }
 
     var isSellable: (Card) -> Bool {
         { c in c.redStar != true }
     }
 }
 
-// MARK: - 市场 / 仓库
+// MARK: - 市场 / 仓库（照安卓 MarketActivity：三栏交易行，配色 0xFF0A0D14 / 0xFF121822 / 0xFF1A2130 / 0xFFF07A18 / 0xFFF5C065）
 
-struct BagItem: Identifiable {
-    var card: Card
-    var count: Int
-    var id: String { card.id }
+enum MarketCat {
+    static let hidden = ["xueqiu", "xuekuai", "bingliuzi", "jiangzhuang"]
+    static let prevIds = ["xieshuazi", "mabu", "shiyiyangdemabu", "shuipen", "matong", "yizi"]
+    static let newIds = [
+        "qingtongjue", "quqibaobaolong2", "xianka", "xueshenghui", "simujieding",
+        "guangbokongzhiqi", "shiyiyangdeshanzi", "mingzigaizhang", "shubao", "xiaojingyushuaipao",
+        "luntai", "xiaochao", "zhuangxuedemiantao", "diaogouchi", "zhengguan", "bandeng",
+        "miehuoqi", "qixiaoxiaoqi", "shiyiyangdecilei", "jingyinerjipro", "xianglongzhapian",
+        "paizhuozi", "sibangxiechoushui", "men", "jiaodai", "shanzipro", "liuzhongzhanqi",
+        "shengqidejingboyu", "tieshixinqiu", "tianruidemaozi", "xiangpao", "chengnanlaohu",
+        "huangjinzhujieshe", "chaojizhifeiji", "zhifeiji", "fenkeng", "mixuebingbingnaicha",
+        "tangzhi", "luzhang", "zuhefangbaodun", "shiyiyangdepaocaoyinyue", "chaojimianshoutao",
+        "cileipro", "shouji", "fangzhajinyuapp", "wawayu", "meidianzhongbiao", "wawayu2",
+        "tuolaji", "qiche", "chaojixiaosuda", "diansanlun", "sanzhuangxiaosuda"
+    ]
+    static let cats = ["全部", "攻击", "防御", "功能", "新上架", "MOD"]
+    static let stars = ["全", "1★", "2★", "3★", "4★", "5★"]
+    static let bands = ["不限价", "≤20", "21-40", "40+"]
+    static let sorts = ["综合", "价格↑", "价格↓", "星级"]
+
+    static func isNew(_ id: String) -> Bool { newIds.contains(id) || prevIds.contains(id) }
+    static func marketVisible(_ c: Card) -> Bool {
+        c.virtual != true && c.qinOnly != true && c.sgOnly != true && !hidden.contains(c.id)
+    }
+}
+
+struct MColor {
+    static let bg = Color(red: 0.039, green: 0.051, blue: 0.078)
+    static let panel = Color(red: 0.071, green: 0.094, blue: 0.133)
+    static let panel2 = Color(red: 0.102, green: 0.129, blue: 0.188)
+    static let stroke = Color.white.opacity(0.15)
+    static let orange = Color(red: 0.941, green: 0.478, blue: 0.094)
+    static let gold = Color(red: 0.961, green: 0.753, blue: 0.396)
+    static let text = Color(red: 0.918, green: 0.941, blue: 0.980)
+    static let dim = Color(red: 0.541, green: 0.576, blue: 0.651)
+    static let green = Color(red: 0.482, green: 0.847, blue: 0.561)
+    static let sellBtn = Color(red: 0.184, green: 0.639, blue: 0.353)
+    static let redBadge = Color(red: 0.914, green: 0.271, blue: 0.376)
 }
 
 struct MarketView: View {
     @ObservedObject var store = CardStore.shared
     @ObservedObject var account = AccountStore.shared
+    @Environment(\.presentationMode) var presentation
 
-    @State private var tab = 0
-    @State private var keyword = ""
-    @State private var filter = "全部"
+    @State private var tab = 0            // 0 买牌 / 1 卖牌 / 2 仓库
+    @State private var cat = 0
+    @State private var starFilter = 0
+    @State private var band = 0
+    @State private var sortMode = 0
+    @State private var kw = ""
+    @State private var selId: String? = nil
+    @State private var qinWare = false
+    @State private var qty = 1
     @State private var toast = ""
+    @AppStorage("wz_daily_date") private var dailyDate = ""
 
-    private let filters = ["全部", "1星", "2星", "3星", "4星", "5星", "未拥有", "≤20", "21-40", "40+"]
-    private func marketCells() -> [AnyView] {
-        if tab == 0 {
-            return marketList.map { AnyView(marketCell($0)) }
-        }
-        return bagList.map { AnyView(bagCell($0.card, $0.count)) }
+    private var shopAll: [Card] {
+        let vis = CardDB.all.filter { MarketCat.marketVisible($0) }
+        var out: [Card] = []
+        for id in MarketCat.newIds { if let c = CardDB.card(id), MarketCat.marketVisible(c) { out.append(c) } }
+        for id in MarketCat.prevIds { if let c = CardDB.card(id), MarketCat.marketVisible(c) { out.append(c) } }
+        for c in vis where !MarketCat.isNew(c.id) { out.append(c) }
+        return out
     }
 
-    private var marketList: [Card] {
-        var arr = CardDB.all.filter { $0.redStar != true && $0.virtual != true }
-        if filter == "未拥有" {
-            arr = arr.filter { store.count(of: $0.id) == 0 }
-        } else if filter.hasSuffix("星"), let n = Int(filter.prefix(1)) {
-            arr = arr.filter { $0.starCount == n }
-        } else if filter == "≤20" {
-            arr = arr.filter { store.price($0) <= 20 }
-        } else if filter == "21-40" {
-            arr = arr.filter { store.price($0) > 20 && store.price($0) <= 40 }
-        } else if filter == "40+" {
-            arr = arr.filter { store.price($0) > 40 }
+    private var whCounts: [String: Int] {
+        let src = qinWare ? store.qinOwned : store.owned
+        var m: [String: Int] = [:]
+        for o in src { m[o.id] = o.count }
+        return m
+    }
+
+    private var baseList: [Card] {
+        if tab == 0 { return shopAll }
+        let src = qinWare ? store.qinOwned : store.owned
+        return src.compactMap { CardDB.card($0.id) }
+    }
+
+    private func inCat(_ c: Card, _ idx: Int) -> Bool {
+        switch idx {
+        case 1: return c.hasAttack
+        case 2: return c.defOnly
+        case 3: return !c.hasAttack && !c.defOnly
+        case 4: return MarketCat.isNew(c.id)
+        case 5: return c.custom == true
+        default: return true
         }
-        let k = keyword.trimmingCharacters(in: .whitespaces)
-        if !k.isEmpty { arr = arr.filter { $0.searchKey.contains(k.lowercased()) } }
+    }
+
+    private func priceOf(_ c: Card) -> Int { tab == 0 ? store.price(c) : store.sellPrice(c) }
+
+    private var viewList: [Card] {
+        var arr = baseList.filter { inCat($0, cat) }
+        if starFilter != 0 { arr = arr.filter { ($0.stars ?? 1) == starFilter } }
+        if band == 1 { arr = arr.filter { priceOf($0) <= 20 } }
+        else if band == 2 { arr = arr.filter { priceOf($0) > 20 && priceOf($0) <= 40 } }
+        else if band == 3 { arr = arr.filter { priceOf($0) > 40 } }
+        let k = kw.trimmingCharacters(in: .whitespaces).lowercased()
+        if !k.isEmpty { arr = arr.filter { $0.name.lowercased().contains(k) } }
+        switch sortMode {
+        case 3: arr.sort { ($0.stars ?? 1) > ($1.stars ?? 1) }
+        case 1: arr.sort { priceOf($0) < priceOf($1) }
+        case 2: arr.sort { priceOf($0) > priceOf($1) }
+        default: break
+        }
         return arr
     }
 
-    private var bagList: [BagItem] {
-        store.owned.compactMap { o in
-            if let c = CardDB.card(o.id) { return BagItem(card: c, count: o.count) }
-            return nil
-        }
-    }
+    private var selected: Card? { selId.flatMap { CardDB.card($0) } }
+
+    private func catCount(_ idx: Int) -> Int { baseList.filter { inCat($0, idx) }.count }
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                tabButton("市场", 0)
-                tabButton("仓库", 1)
-                Spacer()
-                Text("五中币 \(account.current.coins)")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(Ink.gold)
-            }
-            .padding(.horizontal, 16)
-
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundColor(Ink.dim)
-                    TextField("搜牌名", text: $keyword)
-                        .textFieldStyle(PlainTextFieldStyle())
-                        .foregroundColor(Ink.paper)
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                topBar
+                HStack(spacing: 8) {
+                    leftRail
+                    centerPanel
+                    rightPanel
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Ink.bg2))
-                .frame(width: 220)
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(filters, id: \.self) { f in
-                            if tab == 0 || f == "全部" || f.hasSuffix("星") || f == "≤20" || f == "21-40" || f == "40+" {
-                                Button {
-                                    filter = f
-                                } label: {
-                                    Text(f)
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundColor(filter == f ? Ink.bg : Ink.paper)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 5)
-                                        .background(Capsule().fill(filter == f ? Ink.gold : Color.white.opacity(0.07)))
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer()
-                if !toast.isEmpty {
-                    Text(toast).font(.system(size: 11)).foregroundColor(Ink.green)
-                }
+                .padding(.bottom, 8)
             }
-            .padding(.horizontal, 16)
-
-            ScrollView {
-                FlowGrid13(cells: marketCells(), cols: 5, spacing: 10)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
+            if !toast.isEmpty {
+                Text(toast).font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.82)))
+                    .padding(.bottom, 18)
             }
         }
-        .padding(.top, 8)
-        .background(Ink.bg.edgesIgnoringSafeArea(.all))
-        .navigationBarTitle(tab == 0 ? "市场" : "仓库")
+        .background(MColor.bg.edgesIgnoringSafeArea(.all))
+        .navigationBarHidden(true)
         .onAppear { store.reload() }
     }
 
-    private func tabButton(_ t: String, _ i: Int) -> some View {
-        Button { tab = i } label: {
-            Text(t)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundColor(tab == i ? Ink.bg : Ink.paper)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 7)
-                .background(Capsule().fill(tab == i ? Ink.gold : Color.white.opacity(0.06)))
+    // MARK: 顶栏
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            Button { presentation.wrappedValue.dismiss() } label: {
+                Text("‹").font(.system(size: 24, weight: .bold)).foregroundColor(MColor.text)
+                    .frame(width: 30, height: 34)
+            }
+            .buttonStyle(PlainButtonStyle())
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("市场").font(.system(size: 17, weight: .heavy)).foregroundColor(MColor.text)
+                Text("交易行 · 挂单买牌").font(.system(size: 8)).foregroundColor(MColor.dim)
+            }
+
+            Spacer()
+
+            HStack(spacing: 5) {
+                ForEach(0..<3, id: \.self) { i in
+                    let t = ["买牌", "卖牌", "仓库"][i]
+                    Button { tab = i; selId = nil; qty = 1 } label: {
+                        Text(t).font(.system(size: 11, weight: .bold)).foregroundColor(tab == i ? Color(red: 0.141, green: 0.063, blue: 0) : MColor.text)
+                            .frame(width: 50, height: 27)
+                            .background(RoundedRectangle(cornerRadius: 7)
+                                .fill(tab == i ? MColor.orange : MColor.panel2)
+                                .overlay(RoundedRectangle(cornerRadius: 7).stroke(tab == i ? Color(red: 1, green: 0.769, blue: 0.541) : MColor.stroke, lineWidth: 1)))
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+
+            Spacer()
+
+            Button { claimDaily() } label: {
+                Text(dailyClaimed ? "已领取" : "每日礼包")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(dailyClaimed ? MColor.dim : Color(red: 0.749, green: 0.937, blue: 0.824))
+                    .frame(width: 62, height: 27)
+                    .background(RoundedRectangle(cornerRadius: 7)
+                        .fill(dailyClaimed ? MColor.panel2 : Color(red: 0.216, green: 0.769, blue: 0.420).opacity(0.10)))
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(dailyClaimed ? MColor.stroke : Color(red: 0.216, green: 0.769, blue: 0.420).opacity(0.4), lineWidth: 1))
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(dailyClaimed)
+
+            HStack(spacing: 6) {
+                Text("◈").font(.system(size: 11, weight: .bold)).foregroundColor(MColor.gold)
+                Text("五中币 \(account.current.coins)").font(.system(size: 11, weight: .bold)).foregroundColor(MColor.gold)
+            }
+            .padding(.horizontal, 9).padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.102, green: 0.129, blue: 0.188).opacity(0.9)))
         }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+    }
+
+    // MARK: 左栏（仓库 / 分类 / 星级 / 价格）
+
+    private var leftRail: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 2) {
+                if tab != 0 {
+                    railHeader("仓库")
+                    HStack(spacing: 4) {
+                        ForEach([("普通", false), ("大秦", true)], id: \.1) { item in
+                            chip(item.0, on: qinWare == item.1) { qinWare = item.1; selId = nil; qty = 1 }
+                        }
+                    }
+                }
+                railHeader("分类")
+                ForEach(0..<MarketCat.cats.count, id: \.self) { i in
+                    railRow(MarketCat.cats[i], count: catCount(i), on: cat == i) { cat = i; selId = nil }
+                }
+                railHeader("星级")
+                HStack(spacing: 3) {
+                    ForEach(0..<MarketCat.stars.count, id: \.self) { i in
+                        chip(MarketCat.stars[i], on: starFilter == i) { starFilter = i; selId = nil }
+                    }
+                }
+                railHeader("价格")
+                HStack(spacing: 4) {
+                    ForEach(0..<MarketCat.bands.count, id: \.self) { i in
+                        chip(MarketCat.bands[i], on: band == i) { band = i; selId = nil }
+                    }
+                }
+            }
+            .padding(8)
+        }
+        .frame(width: 126)
+        .background(RoundedRectangle(cornerRadius: 10).fill(MColor.panel).overlay(RoundedRectangle(cornerRadius: 10).stroke(MColor.stroke, lineWidth: 1)))
+    }
+
+    private func railHeader(_ t: String) -> some View {
+        Text(t).font(.system(size: 9)).foregroundColor(MColor.dim)
+            .padding(.horizontal, 2).padding(.top, 8).padding(.bottom, 3)
+    }
+
+    private func railRow(_ label: String, count: Int, on: Bool, _ click: @escaping () -> Void) -> some View {
+        Button(action: click) {
+            HStack(spacing: 4) {
+                Text(label).font(.system(size: 11)).foregroundColor(on ? Color(red: 1, green: 0.941, blue: 0.718) : MColor.text)
+                Spacer()
+                Text("\(count)").font(.system(size: 9)).foregroundColor(on ? MColor.gold : MColor.dim)
+            }
+            .padding(.horizontal, 7).frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color(red: 0.20, green: 0.051, blue: 0.012).opacity(0.55) : Color.clear)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(on ? Color(red: 1, green: 0.769, blue: 0.541).opacity(0.6) : Color.clear, lineWidth: 1)))
+        }
+        .buttonStyle(PlainButtonStyle())
+        .padding(.bottom, 3)
+    }
+
+    private func chip(_ label: String, on: Bool, _ click: @escaping () -> Void) -> some View {
+        Button(action: click) {
+            Text(label).font(.system(size: 9, weight: on ? .bold : .regular)).foregroundColor(on ? Color(red: 0.141, green: 0.063, blue: 0) : MColor.text)
+                .frame(maxWidth: .infinity, height: 24)
+                .background(RoundedRectangle(cornerRadius: 5)
+                    .fill(on ? MColor.orange : MColor.panel2)
+                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(on ? Color(red: 1, green: 0.769, blue: 0.541) : MColor.stroke, lineWidth: 1)))
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    // MARK: 中栏（排序 + 搜索 + 网格）
+
+    private var centerPanel: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                ForEach(0..<MarketCat.sorts.count, id: \.self) { i in
+                    Button { sortMode = i } label: {
+                        Text(MarketCat.sorts[i]).font(.system(size: 9, weight: sortMode == i ? .bold : .regular))
+                            .foregroundColor(sortMode == i ? MColor.gold : MColor.text)
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 10)).foregroundColor(MColor.dim)
+                    TextField("搜索牌名", text: $kw)
+                        .textFieldStyle(PlainTextFieldStyle())
+                        .font(.system(size: 10)).foregroundColor(MColor.text)
+                }
+                .padding(.horizontal, 8).frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: 6).fill(MColor.panel2).overlay(RoundedRectangle(cornerRadius: 6).stroke(MColor.stroke, lineWidth: 1)))
+            }
+            ScrollView(.vertical, showsIndicators: false) {
+                FlowGrid13(cells: viewList.map { c in
+                    AnyView(Button { selId = c.id; qty = 1 } label: { marketCell(c) })
+                    .buttonStyle(PlainButtonStyle()))
+                }, cols: 4, spacing: 8)
+                .padding(.horizontal, 2).padding(.top, 6)
+            }
+            Text("共 \(viewList.count) 张 · 点牌看右侧详情")
+                .font(.system(size: 8.5)).foregroundColor(MColor.dim)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+        }
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 10).fill(MColor.panel).overlay(RoundedRectangle(cornerRadius: 10).stroke(MColor.stroke, lineWidth: 1)))
     }
 
     private func marketCell(_ c: Card) -> some View {
-        let price = store.price(c)
-        let owns = store.count(of: c.id)
-        let canBuy = account.current.coins >= price
+        let on = selId == c.id
+        let cnt = whCounts[c.id] ?? 0
+        let soldOut = tab != 0 && cnt == 0
+        let need = store.tradeInNeed(c)
+        let prText: String = soldOut ? "已卖空"
+            : need > 0 ? "团刊×\(need)"
+            : "\(priceOf(c)) 币"
+        let prColor: Color = soldOut ? Color(red: 0.424, green: 0.463, blue: 0.525)
+            : tab == 0 ? (need > 0 ? Color(red: 0.624, green: 0.816, blue: 0.941) : MColor.gold) : MColor.green
         return VStack(spacing: 3) {
-            CardFace(card: c, width: 86)
-            Text(c.name).font(.system(size: 11, weight: .semibold)).foregroundColor(Ink.paper).lineLimit(1)
-            HStack(spacing: 4) {
-                Text("\(price)").font(.system(size: 11, weight: .bold)).foregroundColor(Ink.gold)
-                if owns > 0 {
-                    Text("已\(owns)").font(.system(size: 9)).foregroundColor(Ink.dim)
+            ZStack(alignment: .topTrailing) {
+                CardFace(card: c, width: 52)
+                if tab == 0 && MarketCat.isNew(c.id) {
+                    Text("新").font(.system(size: 8, weight: .bold)).foregroundColor(.white)
+                        .padding(.horizontal, 3).padding(.vertical, 0)
+                        .background(MColor.redBadge)
                 }
             }
-            Button {
-                buy(c, price)
-            } label: {
-                Text(canBuy ? "买入" : "币不够")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(canBuy ? Ink.bg : Ink.dim)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 24)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(canBuy ? Ink.gold : Color.white.opacity(0.07)))
+            ZStack(alignment: .bottomTrailing) {
+                Text(c.name).font(.system(size: 9)).foregroundColor(MColor.text).lineLimit(1)
+                if tab != 0 && cnt > 1 {
+                    Text("×\(cnt)").font(.system(size: 8, weight: .bold)).foregroundColor(.white)
+                        .padding(.horizontal, 3).padding(.vertical, 0)
+                        .background(Color.black.opacity(0.8))
+                }
             }
-            .disabled(!canBuy)
+            Text(prText).font(.system(size: 9, weight: .bold)).foregroundColor(prColor)
         }
-        .padding(5)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Ink.bg2.opacity(0.7)))
+        .padding(2)
+        .frame(height: 104)
+        .opacity(soldOut ? 0.38 : 1)
+        .background(RoundedRectangle(cornerRadius: 7)
+            .fill(on ? Color(red: 0.941, green: 0.478, blue: 0.094).opacity(0.20) : Color.white.opacity(0.08))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(on ? MColor.orange : Color.white.opacity(0.10), lineWidth: on ? 2 : 1)))
     }
 
-    private func bagCell(_ c: Card, _ n: Int) -> some View {
-        let price = store.sellPrice(c)
-        return VStack(spacing: 3) {
-            CardFace(card: c, width: 86)
-            Text(c.name).font(.system(size: 11, weight: .semibold)).foregroundColor(Ink.paper).lineLimit(1)
-            Text("持有 \(n)").font(.system(size: 10)).foregroundColor(Ink.dim)
-            Button {
-                sell(c, price)
-            } label: {
-                Text("卖出 \(price)")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(Ink.bg)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 24)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Ink.green))
+    // MARK: 右栏（详情 / 数量 / 买卖）
+
+    private var rightPanel: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            if let c = selected { detail(c) } else {
+                Text(tab == 2 ? (qinWare ? "大秦仓库里还没有牌\n大秦模式胜利后带回的牌会存在这里"
+                                        : "普通仓库里还没有牌\n打完对局或买牌后会出现")
+                              : "点中间的牌\n查看价格和效果")
+                    .font(.system(size: 11)).foregroundColor(MColor.dim)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 60)
             }
         }
-        .padding(5)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Ink.bg2.opacity(0.7)))
+        .frame(width: 196)
+        .padding(9)
+        .background(RoundedRectangle(cornerRadius: 10).fill(MColor.panel).overlay(RoundedRectangle(cornerRadius: 10).stroke(MColor.stroke, lineWidth: 1)))
     }
 
-    private func buy(_ c: Card, _ price: Int) {
-        guard account.current.coins >= price else { return }
-        account.addCoins(-price)
+    private func detail(_ c: Card) -> some View {
+        let unit = tab == 0 ? store.price(c) : store.sellPrice(c)
+        let need = store.tradeInNeed(c)
+        let have = whCounts[c.id] ?? 0
+        let sumText = need > 0 && tab == 0 ? "\(need * qty) 张团刊" : "\(unit * qty) 五中币"
+        return VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                CardFace(card: c, width: 96)
+            }
+            .frame(height: 150)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.039, green: 0.055, blue: 0.082)).overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1)))
+
+            Text(c.name).font(.system(size: 14, weight: .heavy)).foregroundColor(MColor.text).padding(.top, 8)
+            Text(String(repeating: "★", count: max(0, c.stars ?? 1))).font(.system(size: 10)).foregroundColor(MColor.gold)
+
+            HStack(spacing: 5) {
+                tagChip(c.typeName, bg: Color(red: 0.941, green: 0.478, blue: 0.094).opacity(0.20), stroke: Color(red: 1, green: 0.769, blue: 0.541), fg: Color(red: 1, green: 0.851, blue: 0.682))
+                if MarketCat.isNew(c.id) {
+                    tagChip("新上架", bg: Color(red: 0.914, green: 0.271, blue: 0.376).opacity(0.20), stroke: Color(red: 0.914, green: 0.271, blue: 0.376).opacity(0.6), fg: Color(red: 1, green: 0.624, blue: 0.682))
+                }
+            }
+            .padding(.top, 5)
+
+            if !c.effectText.isEmpty {
+                Text(c.effectText).font(.system(size: 10)).foregroundColor(Color(red: 0.682, green: 0.714, blue: 0.776))
+                    .lineSpacing(3).padding(.top, 8)
+            }
+
+            Rectangle().fill(Color.white.opacity(0.10)).frame(height: 1).padding(.top, 8)
+
+            qtyRow(unit: unit, tradeIn: need > 0 && tab == 0, verb: tab == 0 ? "购买" : "出售", sumText: sumText)
+
+            if tab == 0 {
+                kv("单价", need > 0 ? "五中币买不到" : "\(unit) 五中币", need > 0 ? MColor.dim : MColor.gold)
+                kv("在售", "充足", MColor.text)
+                kv("已拥有", "\(have) 张", MColor.dim)
+                kvRow("合计", sumText, need > 0 ? Color(red: 0.624, green: 0.816, blue: 0.941) : MColor.gold)
+            } else if tab == 1 {
+                kv("出售单价", "\(unit) 五中币", MColor.green)
+                kv("仓库持有", "\(have) 张", MColor.text)
+                kvRow("合计", sumText, MColor.green)
+            } else {
+                Text("仓库模式仅查看，切到「卖牌」可以出手").font(.system(size: 9)).foregroundColor(MColor.dim).padding(.top, 10)
+            }
+
+            actionButton(c, unit: unit, tradeIn: need > 0 && tab == 0)
+        }
+    }
+
+    private func tagChip(_ t: String, bg: Color, stroke: Color, fg: Color) -> some View {
+        Text(t).font(.system(size: 9, weight: .bold)).foregroundColor(fg)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 5).fill(bg).overlay(RoundedRectangle(cornerRadius: 5).stroke(stroke, lineWidth: 1)))
+    }
+
+    private func kv(_ k: String, _ v: String, _ vColor: Color) -> some View {
+        HStack {
+            Text(k).font(.system(size: 9.5)).foregroundColor(MColor.dim)
+            Spacer()
+            Text(v).font(.system(size: 9.5, weight: .semibold)).foregroundColor(vColor)
+        }
+        .padding(.top, 4)
+    }
+
+    private func kvRow(_ k: String, _ v: String, _ vColor: Color) -> some View {
+        HStack {
+            Text(k).font(.system(size: 9.5)).foregroundColor(MColor.dim)
+            Spacer()
+            Text(v).font(.system(size: 10, weight: .bold)).foregroundColor(vColor)
+        }
+        .padding(.top, 4)
+    }
+
+    private func qtyRow(unit: Int, tradeIn: Bool, verb: String, sumText: String) -> some View {
+        HStack(spacing: 4) {
+            Text("数量").font(.system(size: 9)).foregroundColor(MColor.dim)
+            Spacer()
+            Button { setQty(qty - 1) } label: {
+                Text("-").font(.system(size: 12, weight: .bold)).foregroundColor(MColor.text)
+                    .frame(width: 24, height: 24)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(MColor.panel2).overlay(RoundedRectangle(cornerRadius: 5).stroke(MColor.stroke, lineWidth: 1)))
+            }
+            .buttonStyle(PlainButtonStyle())
+            Text("\(qty)").font(.system(size: 11)).foregroundColor(MColor.text)
+                .frame(width: 44, height: 24)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color(red: 0.039, green: 0.055, blue: 0.082)).overlay(RoundedRectangle(cornerRadius: 5).stroke(MColor.stroke, lineWidth: 1)))
+            Button { setQty(qty + 1) } label: {
+                Text("+").font(.system(size: 12, weight: .bold)).foregroundColor(MColor.text)
+                    .frame(width: 24, height: 24)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(MColor.panel2).overlay(RoundedRectangle(cornerRadius: 5).stroke(MColor.stroke, lineWidth: 1)))
+            }
+            .buttonStyle(PlainButtonStyle())
+            Button { setQty(maxQty(unit: unit)) } label: {
+                Text("最大").font(.system(size: 9.5, weight: .bold)).foregroundColor(Color(red: 1, green: 0.851, blue: 0.682))
+                    .frame(width: 34, height: 24)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(red: 0.941, green: 0.478, blue: 0.094).opacity(0.20)).overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(red: 1, green: 0.769, blue: 0.541), lineWidth: 1)))
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+        .padding(.top, 8)
+    }
+
+    private func maxQty(unit: Int) -> Int {
+        var max: Int
+        if tab == 0 { max = max(1, account.current.coins / max(1, unit)) }
+        else { max = max(1, whCounts[selected?.id ?? ""] ?? 1) }
+        return min(999, max)
+    }
+
+    private func setQty(_ q: Int) {
+        guard let c = selected else { return }
+        let m = maxQty(unit: tab == 0 ? store.price(c) : store.sellPrice(c))
+        qty = min(max(1, q), m)
+    }
+
+    private func actionButton(_ c: Card, unit: Int, tradeIn: Bool) -> some View {
+        let disabled: Bool
+        let label: String
+        if tab == 0 {
+            disabled = tradeIn || account.current.coins < unit * qty
+            label = tradeIn ? "仓库里没有团刊" : "购买 · \(unit * qty) 币"
+        } else if tab == 1 {
+            disabled = (whCounts[c.id] ?? 0) < 1
+            label = "出售 · \(unit * qty) 币"
+        } else {
+            disabled = true
+            label = "仅查看"
+        }
+        return Button {
+            if tab == 0 { buy(c) } else if tab == 1 { sell(c) }
+        } label: {
+            Text(label).font(.system(size: 12, weight: .heavy)).foregroundColor(tab == 0 ? Color(red: 0.133, green: 0.063, blue: 0) : Color.white)
+                .frame(maxWidth: .infinity).frame(height: 38)
+                .background(RoundedRectangle(cornerRadius: 8).fill(disabled ? MColor.panel2 : (tab == 0 ? MColor.orange : MColor.sellBtn)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.4), lineWidth: 1))
+        }
+        .buttonStyle(PlainButtonStyle())
+        .disabled(disabled)
+        .padding(.top, 9)
+    }
+
+    // MARK: 交易动作
+
+    private func buy(_ c: Card) {
+        let total = store.price(c) * qty
+        if account.current.coins < total { toast("五中币不够，还差 \(total - account.current.coins)"); return }
+        account.addCoins(-total)
+        for _ in 0..<qty { store.add(c.id, 1) }
+        toast("买入 \(c.name) ×\(qty)，已放入仓库")
+        qty = 1; selId = c.id
+        showToast()
+    }
+
+    private func sell(_ c: Card) {
+        let have = whCounts[c.id] ?? 0
+        if have < 1 { toast("仓库里没有这张了"); return }
+        let n = min(qty, have)
+        let earned = store.sellPrice(c) * n
+        for _ in 0..<n { _ = qinWare ? store.removeQin(c.id, 1) : store.remove(c.id, 1) }
+        account.addCoins(earned)
+        toast("卖掉 \(n) 张 \(c.name)，+\(earned) 五中币")
+        qty = 1
+        showToast()
+    }
+
+    private var dailyClaimed: Bool {
+        dailyDate == Self.today
+    }
+
+    private static var today: String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date())
+    }
+
+    private func claimDaily() {
+        if dailyClaimed { toast("今天已经领过啦，明天再来"); return }
+        guard let c = shopAll.randomElement() else { toast("今天的礼包暂时没有可领的牌"); return }
         store.add(c.id, 1)
-        toast = "买入【\(c.name)】"
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { toast = "" }
+        dailyDate = Self.today
+        toast("每日礼包：抽到「\(c.name)」，已放入仓库")
+        showToast()
     }
 
-    private func sell(_ c: Card, _ price: Int) {
-        guard c.redStar != true else { toast = "红星牌不能卖"; return }
-        if store.remove(c.id, 1) {
-            account.addCoins(price)
-            toast = "卖出【\(c.name)】"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { toast = "" }
-        }
+    private func showToast() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { toast = "" }
     }
 }
