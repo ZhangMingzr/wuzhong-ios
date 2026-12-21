@@ -383,9 +383,18 @@ struct SettingsScreenBody: View {
 
 enum Orient {
     static func lock(portrait: Bool) {
-        let value = portrait ? UIInterfaceOrientation.portrait.rawValue
-                             : UIInterfaceOrientation.landscapeRight.rawValue
-        UIDevice.current.setValue(value, forKey: "orientation")
-        UIViewController.attemptRotationToDeviceOrientation()
+        let mask: UIInterfaceOrientationMask = portrait ? .portrait : .landscapeRight
+        if #available(iOS 16.0, *) {
+            // iOS 16 起 KVC 改 orientation 会报错/无效，必须走 requestGeometryUpdate
+            guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+            let pref = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: mask)
+            scene.requestGeometryUpdate(pref) { _ in }
+            UIViewController.attemptRotationToDeviceOrientation()
+        } else {
+            UIDevice.current.setValue(portrait ? UIInterfaceOrientation.portrait.rawValue
+                                              : UIInterfaceOrientation.landscapeRight.rawValue,
+                                      forKey: "orientation")
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
     }
 }

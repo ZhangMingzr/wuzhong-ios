@@ -703,7 +703,7 @@ struct ModeStartView: View {
             .padding(.top, 6)
 
             Button {
-                let pc = mode == .sanguo ? 6 : (training ? max(mode.minPlayers, 6) : count)
+                let pc = mode == .sanguo ? 6 : count
                 engine = GameEngine(mode: mode, playerCount: pc, training: training, pack: pack, sgTeam: sgTeam)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { go = true }
             } label: {

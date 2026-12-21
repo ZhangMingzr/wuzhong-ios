@@ -80,7 +80,7 @@ struct StartWindow: View {
                 } else {
                     HStack(spacing: 8) {
                         Text("人数").font(.system(size: 12)).foregroundColor(Ink.dim)
-                        ForEach(Array((training ? 6 : mode.minPlayers)...6), id: \.self) { n in
+                        ForEach(Array(mode.minPlayers...6), id: \.self) { n in
                             Button { count = n } label: {
                                 Text("\(n)人")
                                     .font(.system(size: 13, weight: .bold))

@@ -994,31 +994,31 @@ struct CardFace: View {
     var compact: Bool = false
 
     // 牌面贴图原始比例 160×241，整张牌就是贴图，下面不再挂名字/说明文字
-    private var artH: CGFloat { width * 241.0 / 160.0 }
+    // 宽度硬性钳在 24–220，防任何一处传入异常尺寸把整屏撑爆
+    private var cw: CGFloat { min(220, max(24, width)) }
+    private var artH: CGFloat { cw * 241.0 / 160.0 }
 
     var body: some View {
-        Group {
-            ZStack {
-                Color(red: 0.98, green: 0.973, blue: 0.949)
-                if let ui = Art.ui(CardDB.assetName(card.id)) {
-                    Image(uiImage: ui)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: width, height: artH)
-                } else {
-                    Rectangle().fill(Color(red: 0.13, green: 0.16, blue: 0.2))
-                    Text(card.name)
-                        .font(.system(size: max(7, width * 0.13), weight: .bold))
-                        .foregroundColor(.white)
-                        .lineLimit(2)
-                        .padding(2)
-                }
+        ZStack {
+            Color(red: 0.98, green: 0.973, blue: 0.949)
+            if let ui = Art.ui(CardDB.assetName(card.id)) {
+                Image(uiImage: ui)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: cw, height: artH)
+            } else {
+                Rectangle().fill(Color(red: 0.13, green: 0.16, blue: 0.2))
+                Text(card.name)
+                    .font(.system(size: max(7, cw * 0.13), weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(2)
+                    .padding(2)
             }
         }
-        .frame(width: width, height: artH)
-        .clipShape(RoundedRectangle(cornerRadius: max(3, width * 0.05)))
+        .frame(width: cw, height: artH)
+        .clipShape(RoundedRectangle(cornerRadius: max(3, cw * 0.05)))
         .overlay(
-            RoundedRectangle(cornerRadius: max(3, width * 0.05))
+            RoundedRectangle(cornerRadius: max(3, cw * 0.05))
                 .stroke(Color.white.opacity(0.18), lineWidth: 1)
         )
     }
