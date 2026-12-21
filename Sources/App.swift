@@ -193,7 +193,7 @@ struct MenuView: View {
                                 Text("›").font(.system(size: 20, weight: .bold)).foregroundColor(Color(red: 0.227, green: 0.102, blue: 0))
                                 Text("开始对战").font(.system(size: 18, weight: .heavy)).foregroundColor(Color(red: 0.133, green: 0.063, blue: 0))
                             }
-                            Text("START").font(.system(size: 8)).tracking(1).foregroundColor(Color(red: 0.361, green: 0.173, blue: 0).opacity(0.87))
+                            Text("START").font(.system(size: 8)).kerning(1).foregroundColor(Color(red: 0.361, green: 0.173, blue: 0).opacity(0.87))
                         }
                         .frame(width: 158, height: 56)
                         .background(RoundedRectangle(cornerRadius: 10)
@@ -719,9 +719,9 @@ struct AboutView: View {
 
                 Divider().background(Ink.gold.opacity(0.2))
 
-                row("版本", "0.1.0 (1)")
+                row("版本", "1.0")
                 row("牌库", "\(CardDB.count) 张")
-                row("最低系统", "iOS 15.0")
+                row("最低系统", "iOS 13.0")
                 row("包名", "com.wuzhong.zhuangbeipai")
 
                 Divider().background(Ink.gold.opacity(0.2))

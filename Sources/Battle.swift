@@ -890,28 +890,34 @@ struct BattleView: View {
                 Text("第 \(engine.roundNo) 轮结束")
                     .font(.system(size: 13))
                     .foregroundColor(.white.opacity(0.6))
-                if !settleLines.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(settleLines, id: \.self) { l in
-                            Text(l)
-                                .font(.system(size: 11))
-                                .foregroundColor(.white.opacity(0.85))
-                                .fixedSize(horizontal: false, vertical: true)
+                // 结算明细 + 名次放独立滚动区，短屏上按钮不被顶出去
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if !settleLines.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(settleLines, id: \.self) { l in
+                                    Text(l)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(.white.opacity(0.85))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .padding(10)
+                            .frame(maxWidth: 470, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)))
+                        }
+                        if !engine.rankList.isEmpty {
+                            VStack(spacing: 3) {
+                                Text("名次（按剩余血量）").font(.system(size: 11)).foregroundColor(.white.opacity(0.5))
+                                ForEach(Array(engine.rankList.enumerated()), id: \.offset) { i, line in
+                                    Text("\(i + 1). \(line)")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundColor(i == 0 ? Color(red: 1, green: 0.77, blue: 0.42) : .white.opacity(0.85))
+                                }
+                            }
                         }
                     }
-                    .padding(10)
-                    .frame(maxWidth: 470, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)))
-                }
-                if !engine.rankList.isEmpty {
-                    VStack(spacing: 3) {
-                        Text("名次（按剩余血量）").font(.system(size: 11)).foregroundColor(.white.opacity(0.5))
-                        ForEach(Array(engine.rankList.enumerated()), id: \.offset) { i, line in
-                            Text("\(i + 1). \(line)")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(i == 0 ? Color(red: 1, green: 0.77, blue: 0.42) : .white.opacity(0.85))
-                        }
-                    }
+                    .padding(.horizontal, 4)
                 }
                 HStack(spacing: 12) {
                     Button {

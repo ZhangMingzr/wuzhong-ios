@@ -125,7 +125,7 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("五中装备牌").font(.system(size: 21, weight: .heavy)).foregroundColor(Color(red: 0.95, green: 0.96, blue: 0.98))
                 Text("W U Z H O N G   E Q U I P M E N T   C A R D S")
-                    .font(.system(size: 7)).tracking(1.2)
+                    .font(.system(size: 7)).kerning(1.2)
                     .foregroundColor(Color(red: 0.44, green: 0.51, blue: 0.58))
                 Text("讷河五中 · 卡牌对战")
                     .font(.system(size: 10))
