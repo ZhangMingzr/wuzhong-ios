@@ -72,7 +72,7 @@ enum TreeDumper {
         }
         if windows.isEmpty { windows = UIApplication.shared.windows }
         NSLog("[DUMP] windows=\(windows.count)")
-        for w in windows { walk(w, depth: 0) }
+        for w in windows { walk(w, depth: 0, ancestors: []) }
         NSLog("[DUMP] end")
     }
     static func walk(_ v: UIView, depth: Int, ancestors: [UIView]) {
@@ -81,9 +81,7 @@ enum TreeDumper {
         if big {
             var chain = ancestors.map { a in "\(String(describing: type(of: a)))\(a.frame)" }
             chain.append("\(cls)\(v.frame)")
-            var cg = "contents=nil"
-            if let c = v.layer.contents as? CGImage { cg = "contents=\(c.width)x\(c.height)" }
-            NSLog("[BIG] \(cg) \(chain.joined(separator: " <- "))")
+            NSLog("[BIG] \(chain.joined(separator: " <- "))")
         }
         if let iv = v as? UIImageView, let img = iv.image {
             NSLog("[IV] depth=\(depth) \(cls) frame=\(v.frame) img=\(img.size) mode=\(iv.contentMode)")
