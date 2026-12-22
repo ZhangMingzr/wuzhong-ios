@@ -136,6 +136,8 @@ final class GameEngine: ObservableObject {
     var discard: [Card] = []
     var turnIdx: Int = 0
     var pendingGas: Int = 0
+    /// 跑操音乐：本次攻击是「听死」，没被挡就直接致死（对齐安卓 pendingKillMagic）
+    private var pendingKillMagic = false
     private var turnChain: Int = 0
     /// 大炮肥波：全员强制集火目标与剩余回合
     var globalHateTarget: Int? = nil
@@ -1123,7 +1125,19 @@ final class GameEngine: ObservableObject {
             self.promptDefense(defender: defender, attacker: attacker, card: card, dmg: dmg, ele: eleKey, isControl: false) { defCard, defSkill in
                 var finalDmg = dmg
                 var controlled = false
-                if skill.b(skill.noBlock), let dc = defCard {
+                if skill.b(skill.killMagic) {
+                    // 跑操音乐：出任何防御牌挡下就完全没事，不留残余伤害、也不转移；没防住才听死
+                    if let dc = defCard {
+                        self.battleDefenseCard = dc
+                        self.discard.append(dc)
+                        self.pendingKillMagic = false
+                        finalDmg = 0
+                        self.log("\(defender.name)用【\(dc.name)】挡下了【\(card.name)】，没被听死")
+                    } else {
+                        self.pendingKillMagic = true
+                        finalDmg = max(1, defender.hp)
+                    }
+                } else if skill.b(skill.noBlock), let dc = defCard {
                     // 铁实心球：什么防御牌都当场砸碎，照打满伤害（路障也挡不住）
                     self.discard.append(dc)
                     self.log("\(defender.name)的【\(dc.name)】被【\(card.name)】砸碎了，挡不住")
@@ -1150,11 +1164,14 @@ final class GameEngine: ObservableObject {
                         finalDmg = max(0, dmg - block)
                         self.log("\(defender.name)格挡 \(block) 点，剩 \(finalDmg)")
                     } else if ds.b(skill.transferAll) || ds.b(skill.shieldBy) || ds.b(skill.randomTransfer) {
-                        finalDmg = 0
                         let others = self.players.filter { $0.alive && $0.index != defender.index && $0.index != attacker.index }
                         if let t = others.max(by: { $0.hp < $1.hp }) {
+                            finalDmg = 0
                             self.log("\(defender.name)把伤害转给了\(t.name)")
                             _ = self.applyDamage(target: t, source: attacker, rawDmg: dmg, ele: ele, isAOE: false)
+                        } else {
+                            // 无可转移目标（只剩自己和攻击者）：伤害落回自己，对齐安卓 transferOrShield 兜底
+                            finalDmg = dmg
                         }
                     } else if ds.b(skill.destroyOnDef) {
                         finalDmg = 0
@@ -1280,17 +1297,28 @@ final class GameEngine: ObservableObject {
             let defs = c.skillList.filter { $0.kind == "def" }
             if defs.isEmpty { continue }
             let ok = defs.contains { s in
-                if s.defMode == "dodge" { return true }
+                if s.defMode == "dodge" {
+                    if s.eleBlock == "control" { return false } // 跑操：控制专用，普通攻击防御不出
+                    return true
+                }
                 if isControl { return false }
                 if s.b(skill_electraTrue) { return false }
-                if s.defMode == "special_vaccine" { return ele == "magic" }
-                if let eb = s.eleBlock, eb == "control" { return false }
+                if s.wolfExecute == true { return false } // 暴起的狼：纯被动反咬，不进手动防御选项
+                if s.controlAttackerOnDef == true { return ele == "magic" } // 禁止抽音：只收魔法
+                if s.defMode == "special_vaccine" { return false } // 特殊疫苗：不进手动防御选项
                 if ele == "true" { return false }
-                if let eb = s.eleBlock, eb == ele { return true }
-                if let only = s.defOnly, only != ele { return false }
-                if let block = s.dmg, block > 0 { return true }
-                if s.b(s.reflectPhys) || s.b(s.transferAll) || s.b(s.shieldBy) || s.b(s.dismantle) { return true }
-                return s.eleBlock == nil && s.defOnly == nil && (s.dmg == nil) && false
+                // 反打类：全挡/只免疫某系/无限制全挡，照安卓顺序
+                if s.b(s.reflectPhys) {
+                    if s.b(s.blockBoth) { return true }
+                    if let eb = s.eleBlock { return eb == ele }
+                    return true
+                }
+                if s.b(s.destroyOnDef) { return true }
+                if let eb = s.eleBlock { return eb == ele }
+                if let only = s.defOnly { return only == ele }
+                if s.b(s.dismantle) || s.b(s.transferAll) || s.b(s.shieldBy) { return true }
+                if let block = s.dmg, block > 0 { return ele == "phys" } // 普通格挡只防物理
+                return true
             }
             if ok { out.append(i) }
         }
@@ -1352,6 +1380,8 @@ final class GameEngine: ObservableObject {
 
     @discardableResult
     func applyDamage(target: Player, source: Player?, rawDmg: Int, ele: String, isAOE: Bool) -> Int {
+        let killNow = pendingKillMagic
+        pendingKillMagic = false
         if gameOver || !target.alive || rawDmg <= 0 { return 0 }
         var dmg = rawDmg
 
@@ -1400,16 +1430,27 @@ final class GameEngine: ObservableObject {
 
         if dmg <= 0 { return 0 }
 
-        target.hp = max(0, target.hp - dmg)
-        hitFlash = dmg
-        hitTarget = target.index
-        hitValue = dmg
-        SoundPlayer.shared.play(dmg >= 3 ? "hit2" : "hit1")
-        if UserDefaults.standard.object(forKey: "vibrate_on") as? Bool ?? true {
-            UIImpactFeedbackGenerator(style: dmg >= 3 ? .heavy : .light).impactOccurred()
+        if killNow {
+            // 跑操音乐：没被挡住就直接听死，不看血量多少
+            target.hp = 0
+            hitFlash = 1
+            hitTarget = target.index
+            hitValue = 1
+            SoundPlayer.shared.play("kill")
+            let who = (source == nil || source!.index == target.index) ? "" : "\(source!.name)把"
+            self.log("\(who)\(target.name)听死了！")
+        } else {
+            target.hp = max(0, target.hp - dmg)
+            hitFlash = dmg
+            hitTarget = target.index
+            hitValue = dmg
+            SoundPlayer.shared.play(dmg >= 3 ? "hit2" : "hit1")
+            if UserDefaults.standard.object(forKey: "vibrate_on") as? Bool ?? true {
+                UIImpactFeedbackGenerator(style: dmg >= 3 ? .heavy : .light).impactOccurred()
+            }
+            if let s = source { target.hate[s.index, default: 0] += dmg }
+            self.log("\(target.name)受到 \(dmg) 点\(eleName(ele))伤害，剩 \(max(0, target.hp))")
         }
-        if let s = source { target.hate[s.index, default: 0] += dmg }
-        self.log("\(target.name)受到 \(dmg) 点\(eleName(ele))伤害，剩 \(max(0, target.hp))")
         if target.xiangyu && target.hp > 0 && target.hp < 3 {
             target.hp = 0
             self.log("\(target.name)血只剩一点，乌江自刎")

@@ -83,6 +83,8 @@ struct MenuView: View {
     @State private var menuToast: String = ""
     @State private var startTraining = false
     @State private var battleWrap: BattleWrap? = nil
+    @State private var resumePrompt: Bool = false
+    @State private var resumeSave: GameSave? = nil
     @State private var showUpdate = false
     @State private var customPack: LabPack? = nil
     @ObservedObject var lab = LabStore.shared
@@ -267,6 +269,41 @@ struct MenuView: View {
         .overlay13 { if showSettings { SettingsWindow(onClose: { showSettings = false }) } }
         .overlay13 { if showUpdate { WindowPanel(width: 460, height: 320, onClose: { showUpdate = false }) { UpdateNoticeView() } } }
         .overlay13 {
+            if resumePrompt {
+                if let s = resumeSave {
+                    WindowPanel(width: 380, height: 300, onClose: { resumePrompt = false }) {
+                        VStack(spacing: 14) {
+                            Text("继续上局").font(.system(size: 18, weight: .heavy)).foregroundColor(Ink.paper)
+                            Text("第 \(s.round) 轮 · \(s.turnName)")
+                                .font(.system(size: 12)).foregroundColor(Ink.dim)
+                            Button {
+                                resumePrompt = false
+                                if let sv = GameEngine.savedGame {
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                        battleWrap = BattleWrap(engine: GameEngine(save: sv))
+                                    }
+                                }
+                            } label: {
+                                Text("接着打").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                                    .frame(maxWidth: .infinity).frame(height: 42)
+                                    .background(RoundedRectangle(cornerRadius: 10).fill(Color(red: 0.94, green: 0.48, blue: 0.09)))
+                            }
+                            Button {
+                                GameEngine.clearSave()
+                                resumePrompt = false
+                                beginStart(mode, training: false)
+                            } label: {
+                                Text("新开一局（放弃残局）").font(.system(size: 13)).foregroundColor(Ink.dim)
+                                    .frame(maxWidth: .infinity).frame(height: 38)
+                                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.1)))
+                            }
+                        }
+                        .padding(18)
+                    }
+                }
+            }
+        }
+        .overlay13 {
             if !menuToast.isEmpty {
                 VStack {
                     Text(menuToast)
@@ -295,6 +332,10 @@ struct MenuView: View {
             }
         }
         .onAppear {
+            if GameEngine.hasSave {
+                resumeSave = GameEngine.savedGame
+                resumePrompt = true
+            }
             if UserDefaults.standard.string(forKey: "wz_seen_update") != UpdateInfo.version {
                 showUpdate = true
                 UserDefaults.standard.set(UpdateInfo.version, forKey: "wz_seen_update")
@@ -673,6 +714,11 @@ func modeNote(_ m: ModeKind) -> String {
 extension MenuView {
     // 照安卓 startBattle：大秦固定六人直接开（给一句提示），其余进「选择对战人数」窗口
     func beginStart(_ m: ModeKind, training: Bool) {
+        if !training && GameEngine.hasSave {
+            resumeSave = GameEngine.savedGame
+            resumePrompt = true
+            return
+        }
         if m == .qin {
             menuToast = training ? "大秦模式训练场固定六人对局" : "大秦模式固定六人对局"
             let e = GameEngine(mode: m, playerCount: 6, training: training, pack: customPack)
@@ -750,6 +796,7 @@ struct ModeStartView: View {
             Button {
                 let pc = mode == .sanguo ? 6 : count
                 UserDefaults.standard.set(pc, forKey: "wz_num")
+                if !training { GameEngine.clearSave() }
                 engine = GameEngine(mode: mode, playerCount: pc, training: training, pack: pack, sgTeam: sgTeam)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { go = true }
             } label: {

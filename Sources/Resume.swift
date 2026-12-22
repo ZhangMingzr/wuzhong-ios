@@ -69,7 +69,8 @@ extension GameEngine {
     }
 
     func autoSave() {
-        if gameOver {
+        // 训练场、联机对局不存残局（对齐安卓 persistResume）；已结算的局清掉旧档
+        if gameOver || training || !remoteSeats.isEmpty {
             GameEngine.clearSave()
             return
         }

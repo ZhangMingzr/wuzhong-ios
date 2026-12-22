@@ -224,6 +224,10 @@ struct BattleView: View {
 
     // 顶部头像条：照安卓 renderPlayers（自己排第一、46×46 头像框、轮到谁给金框、56×10 血条、hp/max 文字、状态标签）
     private func exitBattle() {
+        // 退出前落盘残局：训练场/联机/已结算的局不存（对齐安卓 persistResume）
+        if !engine.training && engine.remoteSeats.isEmpty && !engine.gameOver {
+            engine.autoSave()
+        }
         if let onExit = onExit { onExit() }
         else { presentation.wrappedValue.dismiss() }
     }
@@ -590,7 +594,7 @@ struct BattleView: View {
                         .frame(maxWidth: .infinity).frame(height: 40)
                         .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.1)))
                 }
-                Button { showPause = false; _ = GameEngine.savedGame; exitBattle() } label: {
+                Button { showPause = false; exitBattle() } label: {
                     Text("存档并退出").font(.system(size: 13)).foregroundColor(Ink.dim)
                 }
             }
