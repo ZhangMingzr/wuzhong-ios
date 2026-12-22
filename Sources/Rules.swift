@@ -363,6 +363,9 @@ enum DeckBuilder {
 
     static func allowed(_ d: Card, mode: ModeKind) -> Bool {
         if d.virtual == true { return false }
+        // coldOnly：只有极寒模式才拿得到的技能牌
+        let coldOnly = d.skillList.contains { $0.coldOnly == true }
+        if coldOnly && mode != .cold { return false }
         switch mode {
         case .chaos: return chaosCards.contains(d.id)
         case .meeting: return meetingCards.contains(d.id)

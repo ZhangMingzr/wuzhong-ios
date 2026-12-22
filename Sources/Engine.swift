@@ -66,6 +66,7 @@ final class Player: Identifiable {
     var slipLeft: Int = 0           // 滑倒
     var physBlock: Int = 0          // 防御+N
     var coldControl: Bool = false    // 冻手（极寒冰控，区别于普通被控）
+    var atkStreak: Int = 0          // 极寒：连续主动出牌计数，满 3 下回合冻手
     var muscleArmed: Bool = false   // 练肌肉（武装中，尚未转化为伤害）
     var jin: Bool = false            // 三国·晋
     var zhuhou: Bool = false         // 三国·诸侯
@@ -140,6 +141,10 @@ final class GameEngine: ObservableObject {
     var globalHateTarget: Int? = nil
     var globalHateTurns: Int = 0
     var aimTarget: Int? = nil
+    /// 三国·八王之乱：是否已进入晋/诸侯阶段
+    var bagongStarted: Bool = false
+    var bagongStartRound: Int = 1
+    var sgAllianceBroken: Bool = false
 
     // 联机：本机不操控的第 index 位玩家由远端操作，主机跑引擎、把状态推过去
     /// 联机座位（可以多个客人）
@@ -511,11 +516,15 @@ final class GameEngine: ObservableObject {
         // 睡醒
         if p.sleep { p.sleep = false }
 
+        // 三国：阵营回血 + 第 6 回合蜀吴同盟解除
+        if mode == .sanguo { self.sanGuoTurnStart(p) }
+
         // 被控
         if p.controlled {
             p.ctrlTurns -= 1
             if p.ctrlTurns <= 0 {
                 p.controlled = false
+                p.coldControl = false
                 self.log("\(p.name)的控制解除了")
             } else {
                 self.log("\(p.name)被控住了，这回合出不了牌")
@@ -614,7 +623,18 @@ final class GameEngine: ObservableObject {
     /// 大秦分队后按阵营找敌人；其他模式就是除自己以外的存活者
     func foes(_ p: Player) -> [Player] {
         players.filter { q in
-            q.alive && q.index != p.index && (p.team == nil || q.team == nil || q.team != p.team)
+            guard q.alive && q.index != p.index else { return false }
+            if mode == .sanguo {
+                if bagongStarted {
+                    // 八王之乱后队伍解散；诸侯前 3 回合之间不能互砍
+                    if p.zhuhou && q.zhuhou && roundNo < bagongStartRound + 3 { return false }
+                    return true
+                }
+                // 同阵营不互打（魏打不了魏、蜀打不了蜀、吴打不了吴）
+                if let pt = p.team, pt == q.team { return false }
+                return true
+            }
+            return p.team == nil || q.team == nil || q.team != p.team
         }
     }
 
@@ -622,6 +642,14 @@ final class GameEngine: ObservableObject {
         players.filter { q in
             q.alive && q.index != p.index && p.team != nil && q.team == p.team
         }
+    }
+
+    /// 保暖装备（免疫冻手被控 / 免疫寒冷掉血）
+    private static let coldArmor: Set<String> = ["saoba", "chaojisaozhou", "shisaozhou", "tieqiao",
+        "mianshoutao", "maozi", "kouzhao", "qixiaoxiaofu", "xiaofu", "xiaofu6", "bingliangtie",
+        "luobodixie", "suliaotiao", "shijiaoqiao"]
+    private func hasColdArmor(_ p: Player) -> Bool {
+        p.equips.contains { Self.coldArmor.contains($0.id) }
     }
 
     /// 是否正被全员集火（肥波）
@@ -895,6 +923,21 @@ final class GameEngine: ObservableObject {
 
     private func finishPlay(_ p: Player) {
         if gameOver { return }
+        // 极寒：连续 3 回合主动出牌 → 下回合冻手（被控），穿保暖装备可免疫
+        if mode == .cold {
+            p.atkStreak += 1
+            if p.atkStreak >= 3 {
+                p.atkStreak = 0
+                if !self.hasColdArmor(p) {
+                    p.controlled = true
+                    p.ctrlTurns = max(1, p.ctrlTurns)
+                    p.coldControl = true
+                    self.log("\(p.name)连续3回合出牌，手冻僵了，下回合被冻住不能出牌！")
+                } else {
+                    self.log("\(p.name)身上够暖和，没被冻僵")
+                }
+            }
+        }
         discard.append(battleCard ?? p.lastPlayed ?? Card(id: "none", name: "?", stars: 1, skills: []))
         // 补牌：手上不足 3 张直接补到 10 张
         if p.hand.count < 3 {
@@ -960,6 +1003,7 @@ final class GameEngine: ObservableObject {
         if skill.b(skill.half) { dmg = max(1, defender.hp / 2) }
         if skill.b(skill.quarter) { dmg = max(1, defender.hp / 4) }
         if attacker.dmgMul > 1 { dmg *= attacker.dmgMul }
+        if attacker.jin { dmg *= 2 }   // 八王之乱：晋伤害常驻 ×2
         return max(0, dmg)
     }
 
@@ -983,7 +1027,11 @@ final class GameEngine: ObservableObject {
             self.promptDefense(defender: defender, attacker: attacker, card: card, dmg: dmg, ele: eleKey, isControl: false) { defCard, defSkill in
                 var finalDmg = dmg
                 var controlled = false
-                if let dc = defCard, let ds = defSkill {
+                if skill.b(skill.noBlock), let dc = defCard {
+                    // 铁实心球：什么防御牌都当场砸碎，照打满伤害（路障也挡不住）
+                    self.discard.append(dc)
+                    self.log("\(defender.name)的【\(dc.name)】被【\(card.name)】砸碎了，挡不住")
+                } else if let dc = defCard, let ds = defSkill {
                     SoundPlayer.shared.play("defend_sfx")
                     self.battleDefenseCard = dc
                     self.discard.append(dc)
@@ -1351,6 +1399,10 @@ final class GameEngine: ObservableObject {
                 self.log("\(defender.name)的【\(c.name)】被扫飞")
             }
         }
+        // 水盆：极寒里命中把对方冻住，控 N 回合不能出牌
+        if mode == .cold, let fc = skill.freezeCold, fc > 0, defender.alive {
+            self.applyControl(attacker: attacker, target: defender, turns: fc)
+        }
     }
 
     private let skill_virus = true
@@ -1402,6 +1454,30 @@ final class GameEngine: ObservableObject {
                 return
             }
         }
+        if mode == .sanguo {
+            if bagongStarted {
+                var jinAlive = 0, zhuAlive = 0
+                for q in players where q.alive {
+                    if q.jin { jinAlive += 1 } else if q.zhuhou { zhuAlive += 1 }
+                }
+                if jinAlive == 0 || zhuAlive == 0 {
+                    let jinWin = zhuAlive == 0
+                    gameOver = true
+                    winnerName = players.first(where: { $0.alive && (jinWin ? $0.jin : $0.zhuhou) })?.name
+                    self.log(jinWin ? "晋灭尽诸侯，八王之乱结束——晋胜！" : "诸侯联手打垮了晋，八王之乱结束——诸侯共同获胜！")
+                    self.bump()
+                    return
+                }
+            } else {
+                var teams = Set<String>()
+                for q in players where q.alive, let t = q.team { teams.insert(t) }
+                if teams.count <= 1 {
+                    self.startBagong()
+                    self.checkWin()
+                    return
+                }
+            }
+        }
         let alive = players.filter { $0.alive }
         if alive.count <= 1 {
             gameOver = true
@@ -1412,6 +1488,49 @@ final class GameEngine: ObservableObject {
                 self.log("\(winnerName ?? "无人")赢了这一局")
             }
             self.bump()
+        }
+    }
+
+    /// 三国·八王之乱：一方统一天下后转为晋，其余被灭者以诸侯身份复活围攻晋
+    private func startBagong() {
+        bagongStarted = true
+        bagongStartRound = max(1, roundNo)
+        let jinTeam = players.first(where: { $0.alive })?.team
+        var zhuCount = 0
+        for p in players {
+            if jinTeam != nil && p.team == jinTeam {
+                p.jin = true
+                p.zhuhou = false
+                p.team = "jin"
+                p.maxHp += 8
+                p.hp = p.maxHp
+            } else {
+                p.jin = false
+                p.zhuhou = true
+                p.dead = false
+                p.maxHp = 10
+                p.hp = 10
+                p.controlled = false
+                p.ctrlTurns = 0
+                p.hand.removeAll()
+                zhuCount += 1
+            }
+        }
+        self.log("【八王之乱】已统一天下，转为「晋」！其余 \(zhuCount) 人作为诸侯复活，围攻晋")
+        self.log("晋：血上限+8、每回合回 1 血、伤害常驻×2；诸侯：血上限 10，前 3 回合诸侯之间不能互砍")
+        self.bump()
+    }
+
+    /// 三国：阵营回血（魏每回合+1；吴前 6 回合+1；晋常驻回 1），第 6 回合蜀吴同盟解除
+    private func sanGuoTurnStart(_ p: Player) {
+        if roundNo >= 6 && !sgAllianceBroken {
+            sgAllianceBroken = true
+            self.log("第 6 回合：蜀吴同盟解除！从这一回合起，蜀军与吴军也能互相攻击")
+        }
+        let heal = p.jin || p.team == "wei" || (!bagongStarted && p.team == "wu" && roundNo <= 6)
+        if heal && p.hp < p.maxHp {
+            p.hp = min(p.maxHp, p.hp + 1)
+            self.log("\(p.name)阵营加成：回血 +1（\(p.hp)/\(p.maxHp)）")
         }
     }
 
@@ -1580,6 +1699,12 @@ final class GameEngine: ObservableObject {
             p.controlled = true
             p.ctrlTurns = n
             lines.append("自己被控 \(n) 回合")
+        }
+        if mode == .cold, let n = skill.coldSelfCtrl, n > 0 {
+            // 超级小苏打：极寒里自己用会冻僵，自被控 N 回合
+            p.controlled = true
+            p.ctrlTurns = n
+            lines.append("极寒里撒小苏打，手全冻僵了——自己被控 \(n) 回合")
         }
         if let n = skill.healIfHit, n > 0 {
             p.hp = min(p.maxHp, p.hp + n)
