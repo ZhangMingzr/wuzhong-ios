@@ -190,7 +190,7 @@ struct BattleView: View {
             Color(red: 0.059, green: 0.059, blue: 0.102).edgesIgnoringSafeArea(.all)
             if bgAsset == "snowfield" {
                 SnowFieldBg()
-            } else if let ui = Art.ui(bgAsset) {
+            } else if !bgAsset.isEmpty, let ui = Art.ui(bgAsset) {
                 Image(uiImage: ui).resizable().scaledToFill()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()

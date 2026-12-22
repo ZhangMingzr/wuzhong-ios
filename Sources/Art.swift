@@ -8,11 +8,13 @@ enum Art {
 
     static func ui(_ name: String) -> UIImage? {
         lock.lock(); defer { lock.unlock() }
-        if let c = cache[name] { return c }
+        let key = name.trimmingCharacters(in: .whitespaces)
+        if key.isEmpty { return nil }
+        if let c = cache[key] { return c }
         // 与安卓 loadCard 一致的别名：牌 id 与贴图文件名不同的两张
         let alias = ["502jiaoshui": "n502jiaoshui",
                      "naichabing": "mixuebingbingnaicha"]
-        let resolve = alias[name] ?? name
+        let resolve = alias[key] ?? key
         var img: UIImage? = nil
         for ext in ["jpg", "png", "jpeg"] {
             if let url = Bundle.main.url(forResource: resolve, withExtension: ext),
@@ -21,8 +23,8 @@ enum Art {
             }
         }
         if img == nil { img = UIImage(named: resolve) }
-        if let i = img { cache[name] = i; NSLog("[ART] \(name) -> \(resolve) \(i.size)"); return i }
-        NSLog("[ART] \(name) MISS")
+        if let i = img { cache[key] = i; NSLog("[ART] \(key) -> \(resolve) \(i.size)"); return i }
+        NSLog("[ART] \(key) MISS")
         return img
     }
 
