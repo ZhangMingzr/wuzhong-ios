@@ -54,16 +54,6 @@ struct BattleView: View {
             .padding(.bottom, 2)
             .offset(x: shakeX)
 
-            if UserDefaults.standard.string(forKey: "wz_sim_battle") == "1" {
-                VStack {
-                    Text("hand=\(engine.me.hand.count) battle=\(engine.battleCard?.id ?? "nil") players=\(engine.players.count)")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.yellow)
-                    Spacer()
-                }
-                .allowsHitTesting(false)
-            }
-
             Color(red: 0.85, green: 0.2, blue: 0.15).opacity(flash).edgesIgnoringSafeArea(.all).allowsHitTesting(false)
 
             // 伤害飘字
@@ -139,7 +129,6 @@ struct BattleView: View {
         .onAppear {
             // 安卓：从主菜单进训练场，落地就直接开调试面板
             if engine.training { showTraining = true }
-            NSLog("[BATTLE] hand=\(engine.me.hand.count) battle=\(engine.battleCard?.id ?? "nil") players=\(engine.players.count) mode=\(engine.mode.rawValue)")
         }
         .overlay13 { if showWarehouse { warehouseWindow } }
         .sheet(isPresented: $showUpdateNote) { UpdateNoticeView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.edgesIgnoringSafeArea(.all)) }
@@ -1028,14 +1017,6 @@ struct CardFace: View {
                     .lineLimit(2)
                     .padding(2)
             }
-            // 调试：左上角红字标宽度与牌 id（排查整屏撑爆用，出包前删）
-            if UserDefaults.standard.string(forKey: "wz_sim_battle") == "1" {
-                Text("\(Int(cw))·\(card.id.prefix(6))")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.red)
-                    .padding(2)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
         }
         .frame(width: cw, height: artH)
         .clipShape(RoundedRectangle(cornerRadius: max(3, cw * 0.05)))
@@ -1043,9 +1024,6 @@ struct CardFace: View {
             RoundedRectangle(cornerRadius: max(3, cw * 0.05))
                 .stroke(Color.white.opacity(0.18), lineWidth: 1)
         )
-        .onAppear {
-            NSLog("[CARD] id=\(card.id) w=\(width) cw=\(cw)")
-        }
     }
 }
 

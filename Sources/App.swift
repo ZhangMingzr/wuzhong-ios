@@ -34,10 +34,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            // 调试用：wz_sim_battle=1 时跳过启动/欢迎，直接进经典四人对局（仅模拟器截图排查用）
-            if UserDefaults.standard.string(forKey: "wz_sim_battle") == "1" {
-                BattleView(engine: GameEngine(mode: .classic, playerCount: 4, training: false))
-            } else if !bootReady {
+            if !bootReady {
                 SplashView { bootReady = true }
             } else if !welcomed {
                 WelcomeView { welcomed = true }
@@ -52,43 +49,6 @@ struct RootView: View {
                 }
             }
         }
-        .onAppear {
-            if UserDefaults.standard.string(forKey: "wz_sim_battle") == "1" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                    TreeDumper.dumpAll()
-                }
-            }
-        }
-    }
-}
-
-// 调试：遍历窗口视图树，打印每个图片视图的 frame / 原图尺寸 / 内容模式，定位整屏放大的那张图
-enum TreeDumper {
-    static func dumpAll() {
-        NSLog("[DUMP] start")
-        var windows: [UIWindow] = []
-        for scene in UIApplication.shared.connectedScenes {
-            if let ws = scene as? UIWindowScene { windows += ws.windows }
-        }
-        if windows.isEmpty { windows = UIApplication.shared.windows }
-        NSLog("[DUMP] windows=\(windows.count)")
-        for w in windows { walk(w, depth: 0, ancestors: []) }
-        NSLog("[DUMP] end")
-    }
-    static func walk(_ v: UIView, depth: Int, ancestors: [UIView]) {
-        let cls = String(describing: type(of: v))
-        let big = v.frame.width > 300 || v.frame.height > 300
-        if big {
-            var chain = ancestors.map { a in "\(String(describing: type(of: a)))\(a.frame)" }
-            chain.append("\(cls)\(v.frame)")
-            NSLog("[BIG] \(chain.joined(separator: " <- "))")
-        }
-        if let iv = v as? UIImageView, let img = iv.image {
-            NSLog("[IV] depth=\(depth) \(cls) frame=\(v.frame) img=\(img.size) mode=\(iv.contentMode)")
-        }
-        var next = ancestors
-        next.append(v)
-        for s in v.subviews { walk(s, depth: depth + 1, ancestors: next) }
     }
 }
 

@@ -23,8 +23,7 @@ enum Art {
             }
         }
         if img == nil { img = UIImage(named: resolve) }
-        if let i = img { cache[key] = i; NSLog("[ART] \(key) -> \(resolve) \(i.size)"); return i }
-        NSLog("[ART] \(key) MISS")
+        if let i = img { cache[key] = i; return i }
         return img
     }
 
