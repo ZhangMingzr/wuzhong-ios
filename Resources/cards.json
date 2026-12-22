@@ -3609,10 +3609,10 @@
     "skills": [
       {
         "type": "func",
-        "text": "翻出一张牌，顺带感染新冠",
+        "text": "摸3张牌，并感染新冠",
         "multiHit": 1,
         "sweepCount": 1,
-        "draw": 1,
+        "draw": 3,
         "stealCount": 1,
         "selfVirus": true
       }

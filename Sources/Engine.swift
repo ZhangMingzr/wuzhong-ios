@@ -1676,6 +1676,10 @@ final class GameEngine: ObservableObject {
             self.draw(p, n)
             lines.append("摸了 \(n) 张")
         }
+        if skill.b(skill.selfVirus) {
+            p.virus = max(p.virus, 1)
+            lines.append("感染新冠")
+        }
         if let n = skill.ammo, n > 0 {
             p.ammo += n
             lines.append("弹药 +\(n)")
