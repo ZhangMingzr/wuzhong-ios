@@ -290,7 +290,7 @@ struct MenuView: View {
         }
         .overlay13 {
             if let w = battleWrap {
-                BattleView(engine: w.engine)
+                BattleView(engine: w.engine, onExit: { battleWrap = nil })
                     .zIndex(50)
             }
         }

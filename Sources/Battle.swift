@@ -4,6 +4,8 @@ import UIKit
 // 对局界面：照安卓 GameActivity 的竖屏结构——顶部对手横排、中间战场与日志、底部自己面板与手牌
 struct BattleView: View {
     @ObservedObject var engine: GameEngine
+    // 由外层（主菜单 overlay）注入退出回调；未注入时回退到系统 dismiss（NavigationLink/sheet 场景）
+    var onExit: (() -> Void)? = nil
     @Environment(\.presentationMode) var presentation
 
     @State private var skillPickCard: Card? = nil
@@ -215,6 +217,11 @@ struct BattleView: View {
     // MARK: 对手
 
     // 顶部头像条：照安卓 renderPlayers（自己排第一、46×46 头像框、轮到谁给金框、56×10 血条、hp/max 文字、状态标签）
+    private func exitBattle() {
+        if let onExit = onExit { onExit() }
+        else { presentation.wrappedValue.dismiss() }
+    }
+
     private var opponentRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
@@ -279,22 +286,27 @@ struct BattleView: View {
                 .font(.system(size: 10))
                 .foregroundColor(hpColor(p))
 
-            // 三国阵营标签（蜀/魏/吴）
-            if engine.mode == .sanguo, let t = p.team {
-                switch t {
-                case "shu": tag("蜀", Color(red: 0.153, green: 0.682, blue: 0.376))
-                case "wei": tag("魏", Color(red: 0.161, green: 0.502, blue: 0.757))
-                case "wu": tag("吴", Color(red: 0.753, green: 0.224, blue: 0.173))
-                default: tag(t, Color.gray)
+            // 三国阵营标签：晋 / 诸侯 / 蜀魏吴
+            if engine.mode == .sanguo {
+                if p.jin { tag("晋", Color(red: 0.945, green: 0.769, blue: 0.059)) }
+                else if p.zhuhou { tag("诸侯", Color(red: 0.557, green: 0.266, blue: 0.678)) }
+                else if let t = p.team {
+                    switch t {
+                    case "shu": tag("蜀", Color(red: 0.153, green: 0.682, blue: 0.376))
+                    case "wei": tag("魏", Color(red: 0.161, green: 0.502, blue: 0.757))
+                    case "wu": tag("吴", Color(red: 0.753, green: 0.224, blue: 0.173))
+                    default: tag(t, Color.gray)
+                    }
                 }
             }
             if p.controlled {
-                tag("被控" + (p.ctrlTurns > 0 ? "\(p.ctrlTurns)回合" : ""), Color(red: 0.914, green: 0.271, blue: 0.376))
+                tag((p.coldControl ? "冻手" : "被控") + (p.ctrlTurns > 0 ? "\(p.ctrlTurns)回合" : ""), Color(red: 0.914, green: 0.271, blue: 0.376))
             }
             if p.curseSlideLeft > 0 { tag("滑飞\(p.curseSlideLeft)", Color(red: 0.557, green: 0.266, blue: 0.678)) }
             if p.deathsave || p.qinRevived { tag("复活", Color(red: 0.153, green: 0.682, blue: 0.376)) }
             if p.bonusDmg > 0 { tag("伤害+\(p.bonusDmg)", Color(red: 0.945, green: 0.769, blue: 0.059)) }
             if p.virus > 0 { tag("病毒", Color(red: 0.557, green: 0.266, blue: 0.678)) }
+            if engine.isHated(p) { tag("集火\(engine.hateTurnsLeft())", Color(red: 1.0, green: 0.341, blue: 0.133)) }
             if p.dot > 0 { tag("红笔\(p.dotVal)", Color(red: 0.902, green: 0.494, blue: 0.133)) }
             if p.reflectAllMagic > 0 { tag("屁\(p.reflectAllMagic)", Color(red: 0.608, green: 0.349, blue: 0.714)) }
             if p.dodgeCount > 0 { tag("闪避", Color(red: 0.204, green: 0.596, blue: 0.859)) }
@@ -309,8 +321,10 @@ struct BattleView: View {
             if p.physBlock > 0 { tag("防御+\(p.physBlock)", Color(red: 0.180, green: 0.800, blue: 0.443)) }
             if p.permPhysBlock > 0 { tag("永久防御+\(p.permPhysBlock)", Color(red: 0.086, green: 0.627, blue: 0.522)) }
             if p.dmgMul > 1 { tag("伤害×2", Color(red: 0.902, green: 0.494, blue: 0.133)) }
+            if p.revivedKing { tag("复活", Color(red: 0.153, green: 0.682, blue: 0.376)) }
             if p.spyLeft > 0 { tag("伪装\(p.spyLeft)", Color(red: 0.608, green: 0.349, blue: 0.714)) }
             if p.slipLeft > 0 { tag("滑倒\(p.slipLeft)", Color(red: 0.902, green: 0.494, blue: 0.133)) }
+            if p.muscleArmed { tag("练肌肉", Color(red: 0.945, green: 0.769, blue: 0.059)) }
             if let tb = p.tauntBy, let tgt = engine.players.first(where: { $0.index == tb }), tgt.alive {
                 tag("恶心", Color(red: 1.0, green: 0.439, blue: 0.263))
             }
@@ -565,12 +579,12 @@ struct BattleView: View {
                         .frame(maxWidth: .infinity).frame(height: 42)
                         .background(RoundedRectangle(cornerRadius: 10).fill(Color(red: 0.94, green: 0.48, blue: 0.09)))
                 }
-                Button { showPause = false; presentation.wrappedValue.dismiss() } label: {
+                Button { showPause = false; exitBattle() } label: {
                     Text("退出这局").font(.system(size: 14, weight: .semibold)).foregroundColor(Ink.paper)
                         .frame(maxWidth: .infinity).frame(height: 40)
                         .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.1)))
                 }
-                Button { showPause = false; _ = GameEngine.savedGame } label: {
+                Button { showPause = false; _ = GameEngine.savedGame; exitBattle() } label: {
                     Text("存档并退出").font(.system(size: 13)).foregroundColor(Ink.dim)
                 }
             }
@@ -960,7 +974,7 @@ struct BattleView: View {
                             .background(RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.94, green: 0.48, blue: 0.09)))
                     }
                     Button {
-                        presentation.wrappedValue.dismiss()
+                        exitBattle()
                     } label: {
                         Text("退出").font(.system(size: 16, weight: .bold))
                             .foregroundColor(.white)

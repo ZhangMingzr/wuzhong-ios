@@ -65,6 +65,11 @@ final class Player: Identifiable {
     var keepWarm: Int = 0           // 保暖
     var slipLeft: Int = 0           // 滑倒
     var physBlock: Int = 0          // 防御+N
+    var coldControl: Bool = false    // 冻手（极寒冰控，区别于普通被控）
+    var muscleArmed: Bool = false   // 练肌肉（武装中，尚未转化为伤害）
+    var jin: Bool = false            // 三国·晋
+    var zhuhou: Bool = false         // 三国·诸侯
+    var revivedKing: Bool = false    // 复活过的人（陈胜吴广→霸王）
 
     var id: Int { index }
 
@@ -131,6 +136,10 @@ final class GameEngine: ObservableObject {
     var turnIdx: Int = 0
     var pendingGas: Int = 0
     private var turnChain: Int = 0
+    /// 大炮肥波：全员强制集火目标与剩余回合
+    var globalHateTarget: Int? = nil
+    var globalHateTurns: Int = 0
+    var aimTarget: Int? = nil
 
     // 联机：本机不操控的第 index 位玩家由远端操作，主机跑引擎、把状态推过去
     /// 联机座位（可以多个客人）
@@ -589,6 +598,9 @@ final class GameEngine: ObservableObject {
                     }
                     if gameOver { return }
                 }
+                // 每过一整轮：集火回合数 -1、练肌肉状态解除
+                clearHateIfNeeded()
+                for q in players { q.muscleArmed = false }
             }
             spins += 1
         } while !players[turnIdx].alive && spins < players.count * 3
@@ -610,6 +622,23 @@ final class GameEngine: ObservableObject {
         players.filter { q in
             q.alive && q.index != p.index && p.team != nil && q.team == p.team
         }
+    }
+
+    /// 是否正被全员集火（肥波）
+    func isHated(_ p: Player) -> Bool {
+        globalHateTurns > 0 && globalHateTarget == p.index && p.alive
+    }
+
+    func hateTurnsLeft() -> Int { globalHateTurns }
+
+    private func clearHateIfNeeded() {
+        guard globalHateTurns > 0 else { return }
+        if let t = globalHateTarget, let tp = players.first(where: { $0.index == t }), !tp.alive {
+            globalHateTurns = 0; globalHateTarget = nil
+            return
+        }
+        globalHateTurns -= 1
+        if globalHateTurns <= 0 { globalHateTarget = nil }
     }
 
     func currentPlayer() -> Player? {
@@ -787,6 +816,7 @@ final class GameEngine: ObservableObject {
     }
 
     private func play(playerIndex: Int, handIndex: Int, skillIndex: Int, targetIndex: Int?) {
+        aimTarget = targetIndex
         guard !gameOver, !busy, playerIndex >= 0, playerIndex < players.count else { return }
         let p = players[playerIndex]
         // 彻底疯狂没有回合制，谁都能随时出牌
@@ -1564,7 +1594,16 @@ final class GameEngine: ObservableObject {
         }
         if let n = skill.muscleDmg, n > 0 {
             p.bonusDmg += n
+            p.muscleArmed = true
             lines.append("永久伤害 +\(n)")
+        }
+        if let n = skill.hateTurns, n > 0 {
+            let opts = foes(p)
+            if let t = opts.first(where: { $0.index == aimTarget && $0.alive }) ?? opts.randomElement() {
+                globalHateTarget = t.index
+                globalHateTurns = n
+                lines.append("所有人 \(n) 回合内强制集火 \(t.name)")
+            }
         }
         if skill.b(skill.choiceHealDmg) {
             p.hp = min(p.maxHp, p.hp + 3)
