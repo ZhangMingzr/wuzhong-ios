@@ -122,7 +122,7 @@ final class CardStore: ObservableObject {
 // MARK: - 市场 / 仓库（照安卓 MarketActivity：三栏交易行，配色 0xFF0A0D14 / 0xFF121822 / 0xFF1A2130 / 0xFFF07A18 / 0xFFF5C065）
 
 enum MarketCat {
-    static let hidden = ["xueqiu", "xuekuai", "bingliuzi", "jiangzhuang"]
+    static let hidden = ["xueqiu", "xuekuai", "bingliuzi", "jiangzhuang", "tuankan"]
     static let prevIds = ["xieshuazi", "mabu", "shiyiyangdemabu", "shuipen", "matong", "yizi"]
     static let newIds = [
         "qingtongjue", "quqibaobaolong2", "xianka", "xueshenghui", "simujieding",

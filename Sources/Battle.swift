@@ -39,6 +39,8 @@ struct BattleView: View {
     @State private var slashOpacity: Double = 0
     @State private var flyY: CGFloat = 150
     @State private var flyOpacity: Double = 0
+    // 进对局入场：淡入 + 轻微放大（对齐安卓 280ms Decelerate）
+    @State private var appearDone = false
 
     var body: some View {
         ZStack {
@@ -54,6 +56,8 @@ struct BattleView: View {
             .padding(.horizontal, 8)
             .padding(.top, 4)
             .padding(.bottom, 2)
+            .opacity(appearDone ? 1 : 0)
+            .scaleEffect(appearDone ? 1 : 0.985)
             .offset(x: shakeX)
 
             Color(red: 0.85, green: 0.2, blue: 0.15).opacity(flash).edgesIgnoringSafeArea(.all).allowsHitTesting(false)
@@ -131,6 +135,8 @@ struct BattleView: View {
         .onAppear {
             // 安卓：从主菜单进训练场，落地就直接开调试面板
             if engine.training { showTraining = true }
+            // 进对局入场：淡入 + 轻微放大
+            withAnimation(.easeOut(duration: 0.28)) { appearDone = true }
         }
         .overlay13 { if showWarehouse { warehouseWindow } }
         .sheet(isPresented: $showUpdateNote) { UpdateNoticeView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.edgesIgnoringSafeArea(.all)) }

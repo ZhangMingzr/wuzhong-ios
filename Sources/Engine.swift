@@ -1422,8 +1422,12 @@ final class GameEngine: ObservableObject {
         switch skill.eq {
         case "ondraw": p.ondraw = true
         case "deathsave": p.deathsave = true
+        case "reviveOnce": p.reviveOnce = true
         case "bonusdmg": p.bonusDmg += skill.i(skill.val)
         case "immuno_magic": p.immunoMagic = skill.i(skill.turns)
+        case "physBlock1":
+            // 语文老师的帽子：永久防具，进不可消耗的防御池，挨打不掉
+            if skill.b(skill.equipPersist) { p.permPhysBlock += 1 } else { p.physBlock += 1 }
         default: break
         }
         if let v = skill.physBlockVal, v > 0 { self.log("\(p.name)物理防御 +\(v)") }
