@@ -361,6 +361,15 @@ enum DeckBuilder {
                                     "zhongbiaopro", "xiangpi", "bijibendiannao", "zuqiuwang", "jiangzhuang",
                                     "chanchehong"]
 
+    // 极寒：被冻坏、出了没效果的牌（出了当场报废，钟表例外变成坏了的时钟收回手里）
+    static let coldDead: Set<String> = ["zhongbiao", "zhongbiaopro", "zhujieren", "fasheqi", "mugong", "guangbo",
+                                    "yingshoutai", "jixieyingpan", "upan", "nongfusanquan", "kongshuiping",
+                                    "tiaosheng", "zhujieshe", "shiyangdefengshan", "xiaofengshan",
+                                    "hanjialaoshu", "dapaofeibo",
+                                    "tuolaji", "qiche", "diansanlun", "shouji", "wawayu", "wawayu2", "shengqidejingboyu"]
+    // 极寒：冻成冰的茶饮，主动打出变成 2 物理攻击牌，不能回血、不能当防御牌
+    static let frozenTea: Set<String> = ["datongbinghongcha", "math_tea", "fly_tea", "geyebinghongcha", "mixuebingbingnaicha"]
+
     static func allowed(_ d: Card, mode: ModeKind) -> Bool {
         if d.virtual == true { return false }
         // coldOnly：只有极寒模式才拿得到的技能牌

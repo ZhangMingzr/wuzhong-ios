@@ -652,6 +652,72 @@ final class GameEngine: ObservableObject {
         p.equips.contains { Self.coldArmor.contains($0.id) }
     }
 
+    /// 极寒报废文案（照安卓 coldBreak 映射）
+    private func coldWord(_ card: Card) -> String? {
+        for sk in card.skillList {
+            guard let cb = sk.coldBreak else { continue }
+            switch cb {
+            case "滑飞": return "滑飞了"
+            case "打不着火": return "打不着火了"
+            case "冻坏": return "被冻坏了"
+            case "冻关机": return "冻关机了"
+            case "冻死": return "冻死了"
+            default: return cb
+            }
+        }
+        return nil
+    }
+
+    /// 极寒：被冻坏的牌打出来没效果（钟表变成坏了的时钟收回手里）
+    private func coldDeadPlay(_ p: Player, _ card: Card) {
+        if card.id == "zhongbiao" || card.id == "zhongbiaopro" {
+            if let bad = CardDB.card("huailedeshizhong") {
+                p.hand.append(Card(id: bad.id, name: bad.name, stars: bad.stars, skills: bad.skills))
+                self.log("\(card.name)在极寒里冻得指针不走，拨不回去了——变成了【坏了的时钟】，收回手里")
+            }
+            finishPlay(p)
+            return
+        }
+        let cw = coldWord(card)
+        if card.id == "tiaosheng" {
+            self.log("\(card.name)被冻硬冻断了，打出去没有任何效果")
+        } else if let cw = cw {
+            self.log("\(card.name)在极寒里\(cw)，打出去没有任何效果")
+        } else if card.id == "zhujieshe" || card.id == "hanjialaoshu" || card.id == "dapaofeibo" {
+            self.log("\(card.name)被冻死了，打出去没有任何效果")
+        } else {
+            self.log("\(card.name)被冻坏了，打出去没有任何效果")
+        }
+        finishPlay(p)
+    }
+
+    /// 极寒：铲车（红星）冰面打滑失控，随机撞死一个存活者（含出牌人自己）
+    private func slipCrash(_ who: Player) {
+        let alive = players.filter { $0.alive }
+        guard !alive.isEmpty else { return }
+        let victim = alive.randomElement()!
+        self.log("\(who.name)的铲车在冰面上打滑失控，随机撞死一个人（也可能撞到自己）")
+        self.log("铲车撞上了\(victim.name)，\(victim === who ? "把自己也撞死了！" : "当场撞死！")")
+        victim.hp = 0
+        victim.dead = true
+        self.checkWin()
+    }
+
+    /// 冻成冰的茶饮 / 百岁山：2 物理攻击牌
+    private func frozenTeaSkill(_ card: Card) -> Skill {
+        if card.id == "baisuishan" {
+            return Skill(type: "attack", val: 2, ele: "phys", text: "百岁山冻成冰：2物理伤害")
+        }
+        return Skill(type: "attack", val: 2, ele: "phys", text: card.name + "冻成冰：造成2物理伤害")
+    }
+
+    private func attackTarget(_ p: Player, _ targetIndex: Int?) -> Player? {
+        if let ti = targetIndex, ti >= 0, ti < players.count, players[ti].alive {
+            return players[ti]
+        }
+        return foes(p).randomElement()
+    }
+
     /// 是否正被全员集火（肥波）
     func isHated(_ p: Player) -> Bool {
         globalHateTurns > 0 && globalHateTarget == p.index && p.alive
@@ -878,6 +944,36 @@ final class GameEngine: ObservableObject {
         }
         self.log("\(p.name)打出【\(card.name)】：\(skill.text ?? "")")
         self.bump()
+
+        // ===== 极寒模式的特殊判定 =====
+        if mode == .cold {
+            if DeckBuilder.coldDead.contains(card.id) {
+                coldDeadPlay(p, card)
+                return
+            }
+            if card.id == "chanche" {
+                self.log("极寒地滑，铲车直接滑飞了，没有造成伤害")
+                finishPlay(p)
+                return
+            }
+            if card.id == "chanchehong" {
+                slipCrash(p)
+                finishPlay(p)
+                return
+            }
+            if DeckBuilder.frozenTea.contains(card.id) || card.id == "baisuishan" {
+                self.log("【\(card.name)】在极寒里冻硬了，只能当 2 物理攻击牌打，喝不了")
+                let t = attackTarget(p, targetIndex)
+                if let t = t {
+                    self.dealAttack(attacker: p, defender: t, card: card, skill: frozenTeaSkill(card)) {
+                        self.finishPlay(p)
+                    }
+                } else {
+                    self.finishPlay(p)
+                }
+                return
+            }
+        }
 
         switch skill.kind {
         case "attack":
@@ -1858,24 +1954,27 @@ final class GameEngine: ObservableObject {
         var bestScore = -1.0
 
         for (i, c) in p.hand.enumerated() {
+            if mode == .cold && DeckBuilder.coldDead.contains(c.id) { continue }
+            let coldTea = mode == .cold && (DeckBuilder.frozenTea.contains(c.id) || c.id == "baisuishan")
             for (si, s) in c.skillList.enumerated() where s.kind != "def" {
+                let eff = coldTea ? frozenTeaSkill(c) : s
                 var score = 0.0
-                switch s.kind {
+                switch eff.kind {
                 case "attack":
-                    var dmg = Double(s.i(s.val) + p.bonusDmg)
-                    if s.b(s.half) { score = 50 }
-                    if s.b(s.trueDmg) { score += 4 }
+                    var dmg = Double(eff.i(eff.val) + p.bonusDmg)
+                    if eff.b(eff.half) { score = 50 }
+                    if eff.b(eff.trueDmg) { score += 4 }
                     if dmg >= Double(weakest.hp) { score += 6 }
-                    if s.b(s.allOthers) { dmg *= Double(max(1, enemies.count)) }
+                    if eff.b(eff.allOthers) { dmg *= Double(max(1, enemies.count)) }
                     score += dmg
                 case "control":
                     score = 7
                 case "equip":
                     score = p.equips.count < 2 ? 5 : 1
                 default:
-                    if let heal = s.heal, heal > 0 {
+                    if let heal = eff.heal, heal > 0 {
                         score = p.hp <= 6 ? 9 : -1
-                    } else if s.i(s.draw) > 0 {
+                    } else if eff.i(eff.draw) > 0 {
                         score = 4
                     } else {
                         score = 3
@@ -1887,8 +1986,8 @@ final class GameEngine: ObservableObject {
                     score = Double.random(in: 0...11)
                 } else if lv == 2 {
                     // 困难档：优先高伤害/击杀，其次控制与装备
-                    if s.kind == "attack" { score += 3 }
-                    if s.kind == "control" { score += 1.5 }
+                    if eff.kind == "attack" { score += 3 }
+                    if eff.kind == "control" { score += 1.5 }
                 }
                 if score > bestScore {
                     bestScore = score
@@ -1920,6 +2019,36 @@ final class GameEngine: ObservableObject {
         }
         self.log("\(p.name)打出【\(card.name)】：\(skill.text ?? "")")
         self.bump()
+
+        // ===== 极寒模式的特殊判定 =====
+        if mode == .cold {
+            if DeckBuilder.coldDead.contains(card.id) {
+                coldDeadPlay(p, card)
+                return
+            }
+            if card.id == "chanche" {
+                self.log("\(p.name)的铲车在冰面上直接滑飞，没有造成伤害")
+                finishPlay(p)
+                return
+            }
+            if card.id == "chanchehong" {
+                slipCrash(p)
+                finishPlay(p)
+                return
+            }
+            if DeckBuilder.frozenTea.contains(card.id) || card.id == "baisuishan" {
+                self.log("【\(card.name)】在极寒里冻硬了，只能当 2 物理攻击牌打，喝不了")
+                let t = (tauntTarget ?? enemies.min(by: { $0.hp < $1.hp }))
+                if let t = t {
+                    self.dealAttack(attacker: p, defender: t, card: card, skill: frozenTeaSkill(card)) {
+                        self.finishPlay(p)
+                    }
+                } else {
+                    self.finishPlay(p)
+                }
+                return
+            }
+        }
 
         switch skill.kind {
         case "attack":
