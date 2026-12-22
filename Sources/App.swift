@@ -31,6 +31,10 @@ struct RootView: View {
     // 照安卓 SplashActivity：每次冷启动都先走启动页，不持久化跳过标记
     @State private var bootReady: Bool = false
     @AppStorage("welcomed") private var welcomed: Bool = false
+    #if targetEnvironment(simulator)
+    // 仅模拟器截图流水线用：defaults 写 wz_sim_battle=1 时直进经典四人对局，不进设备包
+    @State private var simEngine: GameEngine? = nil
+    #endif
 
     var body: some View {
         ZStack {
@@ -49,6 +53,18 @@ struct RootView: View {
                 }
             }
         }
+        #if targetEnvironment(simulator)
+        .overlay13 {
+            if let e = simEngine {
+                BattleView(engine: e).zIndex(100)
+            }
+        }
+        .onAppear {
+            if UserDefaults.standard.string(forKey: "wz_sim_battle") == "1" {
+                simEngine = GameEngine(mode: .classic, playerCount: 4, training: false)
+            }
+        }
+        #endif
     }
 }
 
