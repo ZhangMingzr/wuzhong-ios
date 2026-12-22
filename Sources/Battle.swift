@@ -245,6 +245,11 @@ struct BattleView: View {
 
     private func playerCell(_ p: Player) -> some View {
         let isTurn = !engine.gameOver && engine.turnIdx == p.index
+        let equipTags = p.equips.filter { eq in
+            if eq.id == "qishui" || eq.id == "wuzhongqiqi" { return false }
+            if eq.skillList.contains { $0.eq == "physBlock1" || $0.eq == "physBlock2" } { return false }
+            return true
+        }
         return VStack(spacing: 0.5) {
             // 头像：46×46 框，轮到谁出牌就套金圈（安卓 turnRing 0xFFFFB038）
             ZStack {
@@ -298,9 +303,7 @@ struct BattleView: View {
             if p.headphoneMagic > 0 { tag("免魔\(p.headphoneMagic)", Color(red: 0.161, green: 0.502, blue: 0.757)) }
             if p.maskMagic > 0 { tag("口罩防魔", Color(red: 0.086, green: 0.627, blue: 0.522)) }
             if engine.mode == .cold, p.snowmanLeft > 0 { tag("雪人\(p.snowmanLeft)", Color(red: 0.365, green: 0.678, blue: 0.886)) }
-            for eq in p.equips {
-                if eq.id == "qishui" || eq.id == "wuzhongqiqi" { continue }
-                if eq.skillList.contains { $0.eq == "physBlock1" || $0.eq == "physBlock2" } { continue }
+            ForEach(equipTags) { eq in
                 tag(eq.name, Color(red: 0.180, green: 0.800, blue: 0.443))
             }
             if p.physBlock > 0 { tag("防御+\(p.physBlock)", Color(red: 0.180, green: 0.800, blue: 0.443)) }
