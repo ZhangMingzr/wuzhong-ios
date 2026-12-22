@@ -1470,7 +1470,9 @@ final class GameEngine: ObservableObject {
                 }
             } else {
                 var teams = Set<String>()
-                for q in players where q.alive, let t = q.team { teams.insert(t) }
+                for q in players where q.alive {
+                    if let t = q.team { teams.insert(t) }
+                }
                 if teams.count <= 1 {
                     self.startBagong()
                     self.checkWin()
