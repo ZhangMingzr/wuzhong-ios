@@ -224,7 +224,7 @@ struct BattleView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .frame(height: 96)
+        .frame(maxHeight: 150)
     }
 
     private func hpColor(_ p: Player) -> Color {
@@ -245,7 +245,7 @@ struct BattleView: View {
 
     private func playerCell(_ p: Player) -> some View {
         let isTurn = !engine.gameOver && engine.turnIdx == p.index
-        return VStack(spacing: 1) {
+        return VStack(spacing: 0.5) {
             // 头像：46×46 框，轮到谁出牌就套金圈（安卓 turnRing 0xFFFFB038）
             ZStack {
                 RoundedRectangle(cornerRadius: 6)
@@ -274,23 +274,46 @@ struct BattleView: View {
                 .font(.system(size: 10))
                 .foregroundColor(hpColor(p))
 
+            // 三国阵营标签（蜀/魏/吴）
+            if engine.mode == .sanguo, let t = p.team {
+                switch t {
+                case "shu": tag("蜀", Color(red: 0.153, green: 0.682, blue: 0.376))
+                case "wei": tag("魏", Color(red: 0.161, green: 0.502, blue: 0.757))
+                case "wu": tag("吴", Color(red: 0.753, green: 0.224, blue: 0.173))
+                default: tag(t, Color.gray)
+                }
+            }
             if p.controlled {
                 tag("被控" + (p.ctrlTurns > 0 ? "\(p.ctrlTurns)回合" : ""), Color(red: 0.914, green: 0.271, blue: 0.376))
             }
+            if p.curseSlideLeft > 0 { tag("滑飞\(p.curseSlideLeft)", Color(red: 0.557, green: 0.266, blue: 0.678)) }
+            if p.deathsave || p.qinRevived { tag("复活", Color(red: 0.153, green: 0.682, blue: 0.376)) }
             if p.bonusDmg > 0 { tag("伤害+\(p.bonusDmg)", Color(red: 0.945, green: 0.769, blue: 0.059)) }
             if p.virus > 0 { tag("病毒", Color(red: 0.557, green: 0.266, blue: 0.678)) }
             if p.dot > 0 { tag("红笔\(p.dotVal)", Color(red: 0.902, green: 0.494, blue: 0.133)) }
-            if p.xiangyu { tag("项羽", Color(red: 0.902, green: 0.494, blue: 0.133)) }
-            if p.curseSlideLeft > 0 { tag("滑飞\(p.curseSlideLeft)", Color(red: 0.557, green: 0.266, blue: 0.678)) }
+            if p.reflectAllMagic > 0 { tag("屁\(p.reflectAllMagic)", Color(red: 0.608, green: 0.349, blue: 0.714)) }
             if p.dodgeCount > 0 { tag("闪避", Color(red: 0.204, green: 0.596, blue: 0.859)) }
-            if p.spyLeft > 0 { tag("伪装\(p.spyLeft)", Color(red: 0.608, green: 0.349, blue: 0.714)) }
-            if p.snowmanLeft > 0 { tag("雪人\(p.snowmanLeft)", Color(red: 0.365, green: 0.678, blue: 0.886)) }
-            if p.slipLeft > 0 { tag("滑倒\(p.slipLeft)", Color(red: 0.902, green: 0.494, blue: 0.133)) }
+            if p.roundInvincible { tag("无敌", Color(red: 0.102, green: 0.737, blue: 0.612)) }
+            if p.immunoMagic > 0 { tag("免魔\(p.immunoMagic)", Color(red: 0.180, green: 0.525, blue: 0.757)) }
+            if p.headphoneMagic > 0 { tag("免魔\(p.headphoneMagic)", Color(red: 0.161, green: 0.502, blue: 0.757)) }
+            if p.maskMagic > 0 { tag("口罩防魔", Color(red: 0.086, green: 0.627, blue: 0.522)) }
+            if engine.mode == .cold, p.snowmanLeft > 0 { tag("雪人\(p.snowmanLeft)", Color(red: 0.365, green: 0.678, blue: 0.886)) }
+            for eq in p.equips {
+                if eq.id == "qishui" || eq.id == "wuzhongqiqi" { continue }
+                if eq.skillList.contains { $0.eq == "physBlock1" || $0.eq == "physBlock2" } { continue }
+                tag(eq.name, Color(red: 0.180, green: 0.800, blue: 0.443))
+            }
             if p.physBlock > 0 { tag("防御+\(p.physBlock)", Color(red: 0.180, green: 0.800, blue: 0.443)) }
             if p.permPhysBlock > 0 { tag("永久防御+\(p.permPhysBlock)", Color(red: 0.086, green: 0.627, blue: 0.522)) }
-            if p.roundInvincible { tag("无敌", Color(red: 0.102, green: 0.737, blue: 0.612)) }
+            if p.dmgMul > 1 { tag("伤害×2", Color(red: 0.902, green: 0.494, blue: 0.133)) }
+            if p.spyLeft > 0 { tag("伪装\(p.spyLeft)", Color(red: 0.608, green: 0.349, blue: 0.714)) }
+            if p.slipLeft > 0 { tag("滑倒\(p.slipLeft)", Color(red: 0.902, green: 0.494, blue: 0.133)) }
+            if let tb = p.tauntBy, let tgt = engine.players.first(where: { $0.index == tb }), tgt.alive {
+                tag("恶心", Color(red: 1.0, green: 0.439, blue: 0.263))
+            }
             if p.sleep { tag("睡觉", Color(red: 0.204, green: 0.596, blue: 0.859)) }
-            if p.immunoMagic > 0 { tag("免魔\(p.immunoMagic)", Color(red: 0.180, green: 0.525, blue: 0.757)) }
+            if p.immuneControl { tag("免控", Color(red: 0.153, green: 0.682, blue: 0.376)) }
+            if p.xiangyu { tag("项羽", Color(red: 0.902, green: 0.494, blue: 0.133)) }
             if !p.alive { tag("已死亡", Color(red: 0.914, green: 0.271, blue: 0.376)) }
         }
         .padding(.horizontal, 6).padding(.vertical, 4)
