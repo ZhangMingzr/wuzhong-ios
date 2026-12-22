@@ -4,6 +4,8 @@
 
 官网与安装包下载：https://4mf5d1wpcqtn0.doubao.link/app/app_17hmrwsftvg
 
+**GitHub Release 也放了安装包**：[最新未签名 IPA（build-29）](https://github.com/ZhangMingzr/wuzhong-ios/releases/latest)，在 Releases 页面下载 `wuzhong-ios-1.0-sync29.ipa`，需自签安装。
+
 关键词：五中装备牌、五中装备牌下载、校园卡牌对战、安卓卡牌游戏、学生自制卡牌游戏、五中战旗、卡牌对战。
 
 ## 这个版本有什么
