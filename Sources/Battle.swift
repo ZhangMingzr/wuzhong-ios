@@ -889,7 +889,7 @@ struct BattleView: View {
     private func defenseSheet(req: DefenseRequest) -> some View {
         VStack(spacing: 12) {
             Text("被攻击！").font(.system(size: 20, weight: .bold))
-            Text("\(req.attackerName) 的【\(req.cardName)】\(req.dmg > 0 ? "造成 \(req.dmg) 点伤害" : "要控你")")
+            Text("\(req.attackerName) 的【\(req.cardName)】\(req.killMagic ? "挡不住就听死" : (req.dmg > 0 ? "造成 \(req.dmg) 点伤害" : "要控你"))")
                 .font(.system(size: 13))
                 .foregroundColor(.gray)
             Text("选牌防御，或点不防").font(.system(size: 12)).foregroundColor(.gray)

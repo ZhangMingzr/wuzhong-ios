@@ -102,6 +102,7 @@ struct DefenseRequest: Identifiable, Codable {
     var dmg: Int
     var ele: String
     var isControl: Bool
+    var killMagic: Bool = false
     var validIndexes: [Int]
 }
 
@@ -1122,7 +1123,7 @@ final class GameEngine: ObservableObject {
                 completion()
                 return
             }
-            self.promptDefense(defender: defender, attacker: attacker, card: card, dmg: dmg, ele: eleKey, isControl: false) { defCard, defSkill in
+            self.promptDefense(defender: defender, attacker: attacker, card: card, dmg: dmg, ele: eleKey, isControl: false, killMagic: skill.b(skill.killMagic)) { defCard, defSkill in
                 var finalDmg = dmg
                 var controlled = false
                 if skill.b(skill.killMagic) {
@@ -1210,7 +1211,7 @@ final class GameEngine: ObservableObject {
         hitOnce(hits)
     }
 
-    private func promptDefense(defender: Player, attacker: Player, card: Card, dmg: Int, ele: String, isControl: Bool, completion: @escaping (Card?, Skill?) -> Void) {
+    private func promptDefense(defender: Player, attacker: Player, card: Card, dmg: Int, ele: String, isControl: Bool, killMagic: Bool = false, completion: @escaping (Card?, Skill?) -> Void) {
         if gameOver || !defender.alive { completion(nil, nil); return }
         // 彻底疯狂：全员免防御，不弹防御界面
         if mode == .chaos && chaosCrazy { completion(nil, nil); return }
@@ -1223,7 +1224,7 @@ final class GameEngine: ObservableObject {
                 return
             }
             let req = DefenseRequest(attackerName: attacker.name, cardName: card.name, dmg: dmg,
-                                     ele: ele, isControl: isControl, validIndexes: valid)
+                                     ele: ele, isControl: isControl, killMagic: killMagic, validIndexes: valid)
             self.pendingRemoteDefense[defender.index] = completion
             self.pushState(force: true)
             if let data = try? JSONEncoder().encode(req),
@@ -1251,7 +1252,7 @@ final class GameEngine: ObservableObject {
         }
         var d = dmg
         if ele == "true" { d = dmg }
-        defenseRequest = DefenseRequest(attackerName: attacker.name, cardName: card.name, dmg: d, ele: ele, isControl: isControl, validIndexes: valid)
+        defenseRequest = DefenseRequest(attackerName: attacker.name, cardName: card.name, dmg: d, ele: ele, isControl: isControl, killMagic: killMagic, validIndexes: valid)
         pendingDefenseResume = { completion(nil, nil) }
         self.pendingDefenseHandler = completion
         self.bump()
@@ -1431,11 +1432,11 @@ final class GameEngine: ObservableObject {
         if dmg <= 0 { return 0 }
 
         if killNow {
-            // 跑操音乐：没被挡住就直接听死，不看血量多少
+            // 跑操音乐：没被挡住就直接听死，不看血量多少，也不飘伤害数字
             target.hp = 0
-            hitFlash = 1
+            hitFlash = 0
             hitTarget = target.index
-            hitValue = 1
+            hitValue = 0
             SoundPlayer.shared.play("kill")
             let who = (source == nil || source!.index == target.index) ? "" : "\(source!.name)把"
             self.log("\(who)\(target.name)听死了！")
