@@ -48,6 +48,7 @@ xcrun simctl terminate booted "$BUNDLE_ID" 2>/dev/null || true
 xcrun simctl uninstall booted "$BUNDLE_ID" 2>/dev/null || true
 xcrun simctl install booted "$APP_DIR"
 xcrun simctl spawn booted defaults write "$BUNDLE_ID" wz_sim_battle -string 1
+xcrun simctl spawn booted defaults write "$BUNDLE_ID" wz_sim_hand -string 1
 xcrun simctl launch --console booted "$BUNDLE_ID" > /tmp/console.log 2>&1 &
 LAUNCH_PID=$!
 sleep 7

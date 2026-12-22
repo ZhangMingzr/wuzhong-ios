@@ -139,6 +139,7 @@ struct BattleView: View {
             withAnimation(.easeOut(duration: 0.28)) { appearDone = true }
         }
         .overlay13 { if showWarehouse { warehouseWindow } }
+        .overlay13 { if let info = engine.enemyHand { enemyHandWindow(info) } }
         .sheet(isPresented: $showUpdateNote) { UpdateNoticeView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.bg.edgesIgnoringSafeArea(.all)) }
     }
 
@@ -164,6 +165,53 @@ struct BattleView: View {
                 .background(Ink.bg.opacity(0.97))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.14), lineWidth: 1))
+        }
+    }
+
+    // 路灯照亮 / 显卡偷看：摊开对方一手牌（牌面贴图横向滚动，标题按出牌名区分）
+    private func enemyHandWindow(_ info: EnemyHandInfo) -> some View {
+        ZStack {
+            Color.black.opacity(0.8).edgesIgnoringSafeArea(.all)
+                .onTapGesture { engine.enemyHand = nil }
+            VStack(alignment: .leading, spacing: 10) {
+                Text(info.title)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(Color(red: 1.0, green: 0.77, blue: 0.42))
+                if info.cards.isEmpty {
+                    Text("对方手上没牌").foregroundColor(Ink.paper).padding(.vertical, 20)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(info.cards) { c in
+                                if let ui = Art.ui(CardDB.assetName(c.id)) {
+                                    Image(uiImage: ui)
+                                        .resizable().scaledToFit()
+                                        .frame(width: 72, height: 104)
+                                        .cornerRadius(6)
+                                } else {
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .fill(Ink.bg2).frame(width: 72, height: 104)
+                                }
+                            }
+                        }
+                    }
+                }
+                HStack {
+                    Spacer()
+                    Button { engine.enemyHand = nil } label: {
+                        Text("关闭").font(.system(size: 14)).foregroundColor(Ink.paper)
+                            .padding(.horizontal, 16).padding(.vertical, 8)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.08)))
+                    }
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: 560)
+            .background(LinearGradient(colors: [Color(red: 0.07, green: 0.20, blue: 0.30),
+                                                Color(red: 0.04, green: 0.09, blue: 0.15)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(red: 0.36, green: 0.68, blue: 0.89), lineWidth: 1))
         }
     }
 
@@ -225,6 +273,7 @@ struct BattleView: View {
     // 顶部头像条：照安卓 renderPlayers（自己排第一、46×46 头像框、轮到谁给金框、56×10 血条、hp/max 文字、状态标签）
     private func exitBattle() {
         // 退出前落盘残局：训练场/联机/已结算的局不存（对齐安卓 persistResume）
+        engine.enemyHand = nil
         if !engine.training && engine.remoteSeats.isEmpty && !engine.gameOver {
             engine.autoSave()
         }

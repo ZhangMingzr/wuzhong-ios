@@ -62,6 +62,12 @@ struct RootView: View {
         .onAppear {
             if UserDefaults.standard.string(forKey: "wz_sim_battle") == "1" {
                 simEngine = GameEngine(mode: .classic, playerCount: 4, training: false)
+                // 调试：摊一张示例手牌，验收路灯/显卡看牌弹窗的牌面贴图
+                if UserDefaults.standard.string(forKey: "wz_sim_hand") == "1" {
+                    let sampleIds = ["ludeng", "xianka", "tuankan", "beiguowang", "baomi"]
+                    let sample = sampleIds.compactMap { id in CardDB.pool.first(where: { $0.id == id }) }
+                    simEngine?.enemyHand = EnemyHandInfo(title: "显卡 · 偷看 蓝精灵 的手牌", cards: sample)
+                }
             }
         }
         #endif

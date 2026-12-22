@@ -106,6 +106,13 @@ struct DefenseRequest: Identifiable, Codable {
     var validIndexes: [Int]
 }
 
+/// 路灯 / 显卡：把对方一手牌摊在屏幕上（对齐安卓 showEnemyHand）
+struct EnemyHandInfo: Identifiable {
+    let id = UUID()
+    let title: String
+    let cards: [Card]
+}
+
 // MARK: - 引擎
 
 final class GameEngine: ObservableObject {
@@ -116,6 +123,8 @@ final class GameEngine: ObservableObject {
     @Published var battleCard: Card? = nil
     @Published var battleDefenseCard: Card? = nil
     @Published var defenseRequest: DefenseRequest? = nil
+    /// 路灯照亮 / 显卡偷看：待展示的对方手牌（界面层弹出手牌查看窗）
+    @Published var enemyHand: EnemyHandInfo? = nil
     @Published var myTurn: Bool = false
     /// 狂轰乱炸·彻底疯狂：无回合制、不能防御、手牌上限 100、铁架/桌凳 3 物理、垫子 2 魔法
     @Published var chaosCrazy: Bool = false
@@ -256,6 +265,7 @@ final class GameEngine: ObservableObject {
         }
         discard.removeAll()
         logLines.removeAll()
+        enemyHand = nil
         turnIdx = 0
         roundNo = 1
         gameOver = false
@@ -645,6 +655,20 @@ final class GameEngine: ObservableObject {
         players.filter { q in
             q.alive && q.index != p.index && p.team != nil && q.team == p.team
         }
+    }
+
+    /// 除自己外所有活人（不分阵营，显卡偷看选目标用）
+    func aliveOthers(_ p: Player) -> [Player] {
+        players.filter { $0.alive && $0.index != p.index }
+    }
+
+    /// 摊开对方手牌：对齐安卓——只有出牌者是真人且不是目标本人时才弹；AI 拿牌不弹
+    private func showEnemyHand(_ target: Player, source: String, viewer: Player?) {
+        guard let v = viewer, !v.isAI, v.index != target.index else { return }
+        let title = source == "路灯"
+            ? "路灯照亮 · \(target.name) 的手牌"
+            : "\(source) · 偷看 \(target.name) 的手牌"
+        enemyHand = EnemyHandInfo(title: title, cards: target.hand)
     }
 
     /// 保暖装备（免疫冻手被控 / 免疫寒冷掉血）
@@ -1348,6 +1372,11 @@ final class GameEngine: ObservableObject {
     // MARK: 控制
 
     func resolveControl(attacker: Player, target: Player, card: Card, skill: Skill, completion: @escaping () -> Void) {
+        // 路灯：先照亮对方手牌（对齐安卓 applyControl 开头），再走免疫判定
+        if card.id == "ludeng" {
+            self.log("【路灯】照亮了\(target.name)的手牌")
+            self.showEnemyHand(target, source: "路灯", viewer: attacker)
+        }
         if target.immuneControl || target.immuneCtrlTurns > 0 {
             self.log("\(target.name)免疫了控制")
             completion()
@@ -1707,6 +1736,19 @@ final class GameEngine: ObservableObject {
 
     func resolveFunc(_ p: Player, card: Card, skill: Skill, completion: @escaping () -> Void) {
         var lines: [String] = []
+
+        // 显卡：偷看别人一次手牌（对齐安卓 peekHand 分支）
+        if skill.b(skill.peekHand) {
+            let os = aliveOthers(p)
+            if let t = p.isAI ? os.randomElement() : os.first {
+                self.showEnemyHand(t, source: "显卡", viewer: p)
+                self.log("\(p.name)用【显卡】看了\(t.name)的手牌")
+                lines.append("看了\(t.name)一次手牌")
+            } else {
+                self.log("场上没别人，显卡没得看")
+                lines.append("场上没别人，没得看")
+            }
+        }
 
         if let heal = skill.heal, heal > 0 {
             let amount = heal >= 99 ? p.maxHp : heal
