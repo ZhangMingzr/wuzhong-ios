@@ -22,6 +22,9 @@ final class Player: Identifiable {
 
     var controlled: Bool = false
     var ctrlTurns: Int = 0
+    var controlSkipped: Bool = false   // 被控后是否已跳过一次出牌（该轮保持控制，下轮恢复）
+    var ctrlChain: Int = 0             // 连续被控跳过回合数，满 3 回合强制挣脱
+    var seenTurnSerial: Int = -1       // 已处理过哪一次回合推进，防同一回合重复 beginTurn
     var virus: Int = 0
     var dot: Int = 0
     var dotVal: Int = 1
@@ -145,6 +148,8 @@ final class GameEngine: ObservableObject {
     var deck: [Card] = []
     var discard: [Card] = []
     var turnIdx: Int = 0
+    /// 回合推进流水号：每推进一次 +1，用来识别"同一回合被重复 beginTurn"
+    var turnSerial: Int = 0
     var pendingGas: Int = 0
     /// 跑操音乐：本次攻击是「听死」，没被挡就直接致死（对齐安卓 pendingKillMagic）
     private var pendingKillMagic = false
@@ -483,10 +488,14 @@ final class GameEngine: ObservableObject {
         turnChain += 1
         if turnChain > 60 {
             log("全场都动不了，强制清掉所有人的控制")
-            for q in players { q.controlled = false; q.ctrlTurns = 0 }
+            for q in players { q.controlled = false; q.ctrlTurns = 0; q.controlSkipped = false; q.ctrlChain = 0 }
             turnChain = 0
         }
         guard let p = currentPlayer() else { return }
+        // 防重复回合：同一次回合推进被 beginTurn 走到两次时只认第一次，
+        // 否则第二次会把"被控跳过"当成"控制已耗完"，解掉控制照常出牌
+        if p.seenTurnSerial == turnSerial { return }
+        p.seenTurnSerial = turnSerial
         if !p.alive {
             p.dead = true
             self.nextTurn()
@@ -555,18 +564,38 @@ final class GameEngine: ObservableObject {
         // 被广播控制器控的人要是死了/被别的效果解了控，也要把进行曲撤掉
         checkBroadcastMusicEnd()
 
-        // 被控
+        // 被控：挂着控制就一律跳过这个回合，每跳过一次消耗一层控制，层数扣完这一回合仍然跳过、下一回合才恢复
         if p.controlled {
-            p.ctrlTurns -= 1
-            if p.ctrlTurns <= 0 {
+            if p.ctrlChain >= 3 && p.ctrlTurns <= 0 {
                 p.controlled = false
                 p.coldControl = false
-                self.log("\(p.name)的控制解除了")
+                p.ctrlTurns = 0
+                p.controlSkipped = false
+                p.ctrlChain = 0
+                p.immuneControl = true
+                self.log("\(p.name)连续被控太久，忍无可忍挣脱了！本回合免疫控制")
                 checkBroadcastMusicEnd()
-            } else {
-                self.log("\(p.name)被控住了，这回合出不了牌")
+            } else if p.ctrlTurns > 0 || !p.controlSkipped {
+                if p.ctrlTurns <= 0 { p.ctrlTurns = 1 }   // 兜底：标签还挂着就至少算一层
+                p.ctrlTurns -= 1
+                p.controlSkipped = true
+                p.ctrlChain += 1
+                if p.ctrlTurns > 0 {
+                    self.log("\(p.name)被控跳过出牌（还剩 \(p.ctrlTurns) 回合控制）")
+                } else {
+                    self.log("\(p.name)被控跳过出牌，下回合才能动")
+                }
                 self.nextTurn()
                 return
+            } else {
+                // 控制层数已经跳完：这一回合恢复
+                p.controlled = false
+                p.coldControl = false
+                p.ctrlTurns = 0
+                p.controlSkipped = false
+                p.ctrlChain = 0
+                checkBroadcastMusicEnd()
+                self.log("\(p.name)恢复了，可以正常出牌")
             }
         }
 
@@ -654,6 +683,7 @@ final class GameEngine: ObservableObject {
         battleCard = nil
         battleDefenseCard = nil
         busy = false
+        turnSerial += 1
         self.beginTurn()
     }
 
@@ -808,12 +838,16 @@ final class GameEngine: ObservableObject {
             }
             if Int.random(in: 0..<100) < 18 {
                 p.controlled = true
+                p.controlSkipped = false
+                p.ctrlChain = 0
                 p.ctrlTurns = max(1, p.ctrlTurns)
                 log("\(p.name)手冻僵了，这回合出不了牌")
             }
             // 雪球乱飞：随机一个人被砸中冻一回合
             if Int.random(in: 0..<100) < 25, let t = players.filter({ $0.alive }).randomElement() {
                 t.controlled = true
+                t.controlSkipped = false
+                t.ctrlChain = 0
                 t.ctrlTurns = max(1, t.ctrlTurns)
                 log("一个雪球砸中\(t.name)，冻住一回合")
             }
@@ -841,6 +875,8 @@ final class GameEngine: ObservableObject {
             if roundNo % 6 == 0 {
                 if let t = players.filter({ $0.alive }).randomElement() {
                     t.controlled = true
+                    t.controlSkipped = false
+                    t.ctrlChain = 0
                     t.ctrlTurns = 1
                     log("\(t.name)去捡球，被控一回合")
                 }
@@ -849,7 +885,7 @@ final class GameEngine: ObservableObject {
             if roundNo >= 10 && !chaosCrazy {
                 chaosCrazy = true
                 handLimit = 100
-                for q in players { q.controlled = false; q.ctrlTurns = 0; q.burst = 0 }
+                for q in players { q.controlled = false; q.ctrlTurns = 0; q.controlSkipped = false; q.ctrlChain = 0; q.burst = 0 }
                 for q in players where q.alive { refillChaos(q) }
                 SoundPlayer.shared.play("crazy_sfx")
                 log("第 10 轮，彻底疯狂：全员解控、无回合制、不能防御、手牌上限 100，铁架桌凳 3 物理、垫子 2 魔法")
@@ -919,6 +955,8 @@ final class GameEngine: ObservableObject {
             let pool = players.filter { $0.team == "min" && $0.alive && !$0.skipWall }
             if let t = pool.randomElement() {
                 t.controlled = true
+                t.controlSkipped = false
+                t.ctrlChain = 0
                 t.ctrlTurns = max(1, t.ctrlTurns)
                 log("\(king.name)抓\(t.name)去修长城，\(t.name)这回合动不了")
             }
@@ -1077,6 +1115,8 @@ final class GameEngine: ObservableObject {
                 p.atkStreak = 0
                 if !self.hasColdArmor(p) {
                     p.controlled = true
+                    p.controlSkipped = false
+                    p.ctrlChain = 0
                     p.ctrlTurns = max(1, p.ctrlTurns)
                     p.coldControl = true
                     self.log("\(p.name)连续3回合出牌，手冻僵了，下回合被冻住不能出牌！")
@@ -1452,6 +1492,8 @@ final class GameEngine: ObservableObject {
         }
         target.controlled = true
         target.ctrlTurns = max(target.ctrlTurns, turns)
+        target.controlSkipped = false   // 新挂上的控制：本回合必跳过
+        target.ctrlChain = 0
         self.log("\(target.name)被控 \(turns) 回合")
         // 铜线圈子断裂
         self.bump()
@@ -1817,6 +1859,8 @@ final class GameEngine: ObservableObject {
                     continue
                 }
                 t.controlled = true
+                t.controlSkipped = false
+                t.ctrlChain = 0
                 t.ctrlTurns = max(t.ctrlTurns, turns)
                 t.coldControl = false
                 self.log("【\(card.name)】：\(t.name)被控\(turns)回合不能出牌")
@@ -1968,12 +2012,16 @@ final class GameEngine: ObservableObject {
         }
         if let n = skill.selfCtrl, n > 0 {
             p.controlled = true
+            p.controlSkipped = false
+            p.ctrlChain = 0
             p.ctrlTurns = n
             lines.append("自己被控 \(n) 回合")
         }
         if mode == .cold, let n = skill.coldSelfCtrl, n > 0 {
             // 超级小苏打：极寒里自己用会冻僵，自被控 N 回合
             p.controlled = true
+            p.controlSkipped = false
+            p.ctrlChain = 0
             p.ctrlTurns = n
             lines.append("极寒里撒小苏打，手全冻僵了——自己被控 \(n) 回合")
         }

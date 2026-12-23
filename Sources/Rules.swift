@@ -248,11 +248,32 @@ struct Card: Codable, Identifiable {
     }
     var mainKindName: String { Skill.kindName(mainKind) }
 
-    /// 只有防御技能、主动打不出去的纯防御牌
+    /// 能不能挡伤害：防御技能，或挂上去一直挡伤害的防御型装备（口罩、静音耳机、疫苗、护具、盾、免控）
+    var hasDefense: Bool {
+        skillList.contains { s in
+            s.kind == "def" || (s.kind == "equip" && Skill.isDefensiveEquip(s.eq))
+        }
+    }
+
+    /// 防御型装备的 eq 白名单（与安卓 isDefensiveEquip 对齐）
+    static func isDefensiveEquip(_ eq: String?) -> Bool {
+        guard let e = eq else { return false }
+        return ["headphoneMagic", "kouzhaoArmor", "immuno_magic", "physBlock1", "physBlock2",
+                "adminGuard", "transferBoot", "immune_ctrl", "immune_neg"].contains(e)
+    }
+
+    /// 纯防御牌：一张也主动打不出去（没有攻击技能、没有主动功能技能），只剩防御用：
+    /// 修正带、橡皮、垃圾桶盖、口罩、静音耳机、太极拳这类
     var isPureDefense: Bool {
         let list = skillList
         if list.isEmpty { return false }
-        return list.allSatisfy { $0.kind == "def" }
+        if hasAttack { return false }
+        for s in list {
+            if s.kind == "def" { continue }
+            if s.kind == "equip" && Skill.isDefensiveEquip(s.eq) { continue }
+            return false   // 带主动功能（控制/摸牌/回血/复制）的不算纯防御
+        }
+        return hasDefense
     }
 
     var activeSkillIndexes: [Int] {
@@ -476,14 +497,29 @@ enum DeckBuilder {
                 deck.append(d)
             }
         }
-        // 防御牌比例兜底：牌堆里防御牌太少时补一批（照安卓 ensureDefenseRatio 的思路）
-        let defCount = deck.filter { $0.isPureDefense }.count
-        if defCount * 8 < deck.count {
-            let pool = all.filter { allowed($0, mode: mode) && $0.isPureDefense }
-            var need = max(12, deck.count / 8) - defCount
-            while need > 0 && !pool.isEmpty {
-                deck.append(pool[rng.nextInt(pool.count)])
-                need -= 1
+        // 关键防御牌保底：口罩、静音耳机、垃圾桶盖、美国队长的盾，每局至少各 3 张
+        for id in ["kouzhao", "jingyin", "lajitonggai", "meiguodun"] {
+            guard let d = all.first(where: { $0.id == id }), allowed(d, mode: mode) else { continue }
+            var have = deck.filter { $0.id == id }.count
+            while have < 3 {
+                deck.append(d)
+                have += 1
+            }
+        }
+        // 防御牌比例兜底：整局防御牌不低于 40%（照安卓 ensureDefenseRatio）：
+        // 先补纯被动防御牌（口罩/静音耳机/垃圾桶盖/修正带/橡皮），不够再补带攻击的防御牌
+        var defCount = deck.filter { $0.hasDefense }.count
+        if defCount * 10 <= deck.count * 4 {
+            let allowedDef = all.filter { allowed($0, mode: mode) && $0.hasDefense }
+            var order = allowedDef.filter { $0.isPureDefense }
+            order.append(contentsOf: allowedDef.filter { !$0.isPureDefense })
+            order.shuffle(using: &rng)
+            var i = 0, guardCount = 0
+            while defCount * 10 <= deck.count * 4 && !order.isEmpty && guardCount < 600 {
+                deck.append(order[i % order.count])
+                i += 1
+                guardCount += 1
+                defCount += 1
             }
         }
         deck.shuffle(using: &rng)
