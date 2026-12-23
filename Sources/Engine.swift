@@ -1211,6 +1211,28 @@ final class GameEngine: ObservableObject {
                 completion()
                 return
             }
+            // 真伤：不可防御，不弹任何防御窗口，直接硬吃（对齐安卓 handleTrueDmg）
+            if isTrue {
+                self.log("真伤无法防御，硬吃！")
+                self.discard.append(card)
+                let landed = self.applyDamage(target: defender, source: attacker, rawDmg: dmg, ele: "true", isAOE: hits > 1)
+                if landed > 0 { self.applyHitExtras(attacker: attacker, defender: defender, skill: skill) }
+                if defender.alive && !self.gameOver && (skill.b(skill.withControl) || skill.b(skill.control)) {
+                    self.applyControl(attacker: attacker, target: defender, turns: skill.ctrlTurns ?? 1)
+                }
+                if remaining > 1 {
+                    self.schedule(after: 0.5) { hitOnce(remaining - 1) }
+                } else {
+                    if skill.b(skill.allOthers) {
+                        for t in self.players where t.alive && t.index != attacker.index && t.index != defender.index {
+                            let d = self.baseDamage(attacker: attacker, defender: t, skill: skill)
+                            _ = self.applyDamage(target: t, source: attacker, rawDmg: d, ele: "true", isAOE: true)
+                        }
+                    }
+                    self.schedule(after: 0.4) { completion() }
+                }
+                return
+            }
             self.promptDefense(defender: defender, attacker: attacker, card: card, dmg: dmg, ele: eleKey, isControl: false, killMagic: skill.b(skill.killMagic)) { defCard, defSkill in
                 var finalDmg = dmg
                 var controlled = false
