@@ -1253,8 +1253,8 @@ final class GameEngine: ObservableObject {
                         self.pendingKillMagic = true
                         finalDmg = max(1, defender.hp)
                     }
-                } else if skill.b(skill.noBlock), let dc = defCard {
-                    // 铁实心球：什么防御牌都当场砸碎，照打满伤害（路障也挡不住）
+                } else if skill.b(skill.noBlock), let dc = defCard, !(defSkill?.b(defSkill.blockAllNonTrue) ?? false) {
+                    // 铁实心球：普通防御牌当场砸碎；路障这类全防牌拦得住，不砸碎
                     self.discard.append(dc)
                     self.log("\(defender.name)的【\(dc.name)】被【\(card.name)】砸碎了，挡不住")
                 } else if let dc = defCard, let ds = defSkill {
@@ -1262,7 +1262,10 @@ final class GameEngine: ObservableObject {
                     self.battleDefenseCard = dc
                     self.discard.append(dc)
                     self.log("\(defender.name)用【\(dc.name)】防御")
-                    if ds.defMode == "dodge" {
+                    if ds.b(ds.blockAllNonTrue) && !skill.b(skill.trueDmg) {
+                        finalDmg = 0
+                        self.log("\(defender.name)的【\(dc.name)】把这一下全挡了！")
+                    } else if ds.defMode == "dodge" {
                         finalDmg = 0
                         self.log("\(defender.name)完全闪避了这次攻击")
                     } else if ds.b(skill.dismantle) {
@@ -1423,6 +1426,7 @@ final class GameEngine: ObservableObject {
                 if s.controlAttackerOnDef == true { return ele == "magic" } // 禁止抽音：只收魔法
                 if s.defMode == "special_vaccine" { return false } // 特殊疫苗：不进手动防御选项
                 if ele == "true" { return false }
+                if s.b(s.blockAllNonTrue) { return true } // 路障：除真伤外全挡
                 // 反打类：全挡/只免疫某系/无限制全挡，照安卓顺序
                 if s.b(s.reflectPhys) {
                     if s.b(s.blockBoth) { return true }
@@ -1968,8 +1972,15 @@ final class GameEngine: ObservableObject {
         if skill.b(skill.killDirect) {
             let others = foes(p)
             if let t = others.min(by: { $0.hp < $1.hp }) {
-                self.log("铲车直接铲向\(t.name)，挡不住！")
-                self.killPlayer(t, by: "铲车")
+                if let rb = t.hand.first(where: { $0.id == "luzhang" }) {
+                    t.hand.removeAll { $0.id == "luzhang" }
+                    self.discard.append(rb)
+                    self.discard.append(card)
+                    self.log("\(t.name)甩出【路障】把铲车拦下，没被铲死")
+                } else {
+                    self.log("铲车直接铲向\(t.name)，挡不住！")
+                    self.killPlayer(t, by: "铲车")
+                }
             }
             lines.append("直接铲死一人")
         }

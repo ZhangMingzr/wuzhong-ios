@@ -5481,13 +5481,13 @@
     "skills": [
       {
         "type": "def",
-        "text": "此路不通：对方这次攻击无效；免物理、免所有载具伤害（含红星铲车）",
+        "text": "此路不通：除真伤外一切伤害全挡（物理/魔法/载具/红星铲车/铁实心球）",
         "multiHit": 1,
         "sweepCount": 1,
         "dmg": 99,
-        "eleBlock": "phys",
         "stealCount": 1,
-        "blockVehicle": true
+        "blockVehicle": true,
+        "blockAllNonTrue": true
       }
     ],
     "snowCount": 1,

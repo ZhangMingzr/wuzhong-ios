@@ -159,6 +159,7 @@ struct Skill: Codable, Identifiable {
     var reviveOnce: Bool?
     var blockBoth: Bool?
     var blockVehicle: Bool?
+    var blockAllNonTrue: Bool?
     var killMagic: Bool?
     var randomKillCount: Int?
     var equipPersist: Bool?
