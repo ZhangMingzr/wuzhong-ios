@@ -454,6 +454,7 @@ enum DeckBuilder {
 
         let giveRedChanche = rng.nextDouble() < 0.01
         let giveChengnan = rng.nextDouble() < 0.05
+        let giveTieBall = rng.nextDouble() < 0.01
         for d in all where allowed(d, mode: mode) {
             if d.id == "chanchehong" {
                 if giveRedChanche { deck.append(d) }
@@ -461,6 +462,11 @@ enum DeckBuilder {
             }
             if d.id == "chengnanlaohu" {
                 if giveChengnan { deck.append(d) }
+                continue
+            }
+            // 铁实心球：一局只有 1% 概率发到，整局最多一张
+            if d.id == "tieshixinqiu" {
+                if giveTieBall { deck.append(d) }
                 continue
             }
             deck.append(d)

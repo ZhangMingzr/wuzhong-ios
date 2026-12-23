@@ -148,6 +148,9 @@ final class GameEngine: ObservableObject {
     var pendingGas: Int = 0
     /// 跑操音乐：本次攻击是「听死」，没被挡就直接致死（对齐安卓 pendingKillMagic）
     private var pendingKillMagic = false
+    /// 广播控制器：被控住的人（索引）与《运动员进行曲》是否在放（对齐安卓 broadcastControlled / broadcastMusicOn）
+    private var broadcastControlled: [Int] = []
+    private var broadcastMusicOn = false
     private var turnChain: Int = 0
     /// 大炮肥波：全员强制集火目标与剩余回合
     var globalHateTarget: Int? = nil
@@ -460,6 +463,21 @@ final class GameEngine: ObservableObject {
 
     // MARK: 回合流程
 
+    /// 广播控制器：被控的人全解控了就把《运动员进行曲》撤掉，恢复当前模式的背景音乐
+    private func checkBroadcastMusicEnd() {
+        guard broadcastMusicOn else { return }
+        broadcastControlled.removeAll { idx in
+            guard idx >= 0 && idx < players.count else { return true }
+            let t = players[idx]
+            return !t.alive || !t.controlled || t.ctrlTurns <= 0
+        }
+        if broadcastControlled.isEmpty {
+            broadcastMusicOn = false
+            SoundPlayer.shared.startBGM(for: mode.rawValue)
+            self.log("广播控制器控的人都缓过来了，《运动员进行曲》停，背景音乐切回来")
+        }
+    }
+
     func beginTurn() {
         if gameOver { return }
         turnChain += 1
@@ -477,6 +495,8 @@ final class GameEngine: ObservableObject {
 
         // 一次性状态
         p.immuneControl = p.immuneCtrlTurns > 0
+        // 限时免控（广播控制器这类）按回合递减；99 表示装备给的永久免控
+        if p.immuneCtrlTurns > 0 && p.immuneCtrlTurns < 99 { p.immuneCtrlTurns -= 1 }
         p.roundInvincible = false
         p.busyReset()
 
@@ -532,6 +552,9 @@ final class GameEngine: ObservableObject {
         // 三国：阵营回血 + 第 6 回合蜀吴同盟解除
         if mode == .sanguo { self.sanGuoTurnStart(p) }
 
+        // 被广播控制器控的人要是死了/被别的效果解了控，也要把进行曲撤掉
+        checkBroadcastMusicEnd()
+
         // 被控
         if p.controlled {
             p.ctrlTurns -= 1
@@ -539,6 +562,7 @@ final class GameEngine: ObservableObject {
                 p.controlled = false
                 p.coldControl = false
                 self.log("\(p.name)的控制解除了")
+                checkBroadcastMusicEnd()
             } else {
                 self.log("\(p.name)被控住了，这回合出不了牌")
                 self.nextTurn()
@@ -1151,8 +1175,35 @@ final class GameEngine: ObservableObject {
                 var finalDmg = dmg
                 var controlled = false
                 if skill.b(skill.killMagic) {
-                    // 跑操音乐：出任何防御牌挡下就完全没事，不留残余伤害、也不转移；没防住才听死
-                    if let dc = defCard {
+                    // 跑操音乐：转移/替扛类防御牌真的把「听死」甩给别人；其它防御牌挡下就完全没事；没防住自己听死
+                    var canPass = false
+                    if let ds = defSkill, defCard != nil {
+                        canPass = ds.b(skill.transferAll) || ds.b(skill.shieldBy) || ds.b(skill.randomTransfer)
+                    }
+                    if canPass, let dc = defCard, let ds = defSkill {
+                        self.battleDefenseCard = dc
+                        self.discard.append(dc)
+                        self.pendingKillMagic = false
+                        finalDmg = 0
+                        let others = self.players.filter { $0.alive && $0.index != defender.index && $0.index != attacker.index }
+                        var pick: Player? = nil
+                        if ds.b(skill.randomTransfer) {
+                            pick = others.randomElement()
+                            if pick == nil, attacker.alive, attacker.index != defender.index { pick = attacker }
+                        } else {
+                            pick = others.max(by: { $0.hp < $1.hp })
+                        }
+                        if let t = pick {
+                            self.log("\(defender.name)的【\(dc.name)】把【\(card.name)】的听死转给\(t.name)")
+                            self.pendingKillMagic = true
+                            _ = self.applyDamage(target: t, source: attacker, rawDmg: max(1, t.hp), ele: ele, isAOE: false)
+                            self.pendingKillMagic = false
+                        } else {
+                            self.log("\(defender.name)的【\(dc.name)】没别人可转，听死还是落在自己头上")
+                            self.pendingKillMagic = true
+                            finalDmg = max(1, defender.hp)
+                        }
+                    } else if let dc = defCard {
                         self.battleDefenseCard = dc
                         self.discard.append(dc)
                         self.pendingKillMagic = false
@@ -1720,7 +1771,13 @@ final class GameEngine: ObservableObject {
         }
         if let v = skill.physBlockVal, v > 0 { self.log("\(p.name)物理防御 +\(v)") }
         if skill.b(skill.equipImmuneCtrl) { p.immuneCtrlTurns = 99 }
-        if let mul = skill.permDmgMul, mul > 1 { p.dmgMul = mul }
+        // 广播控制器：自己接下来 N 回合免疫控制（对齐安卓 immuneCtrlTurns 分支）
+        if let n = skill.immuneCtrlTurns, n > 0, n < 99 {
+            p.immuneCtrlTurns = max(p.immuneCtrlTurns, n)
+            p.immuneControl = true
+            self.log("\(p.name)接下来\(n)回合免疫控制")
+            lines.append("接下来\(n)回合免疫控制")
+        }        if let mul = skill.permDmgMul, mul > 1 { p.dmgMul = mul }
         self.log("【\(card.name)】装备到\(p.name)的场上")
         self.bump()
     }
@@ -1748,6 +1805,34 @@ final class GameEngine: ObservableObject {
                 self.log("场上没别人，显卡没得看")
                 lines.append("场上没别人，没得看")
             }
+        }
+
+        // 广播控制器：控除自己外所有人 N 回合；只要控住人就切《运动员进行曲》
+        if skill.b(skill.ctrlAllOthers) {
+            let turns = max(1, skill.i(skill.ctrlTurns))
+            var gotAnyone = false
+            for t in aliveOthers(p) {
+                if t.immuneControl || t.immuneCtrlTurns > 0 {
+                    self.log("\(t.name)免疫控制，【\(card.name)】控不住他")
+                    continue
+                }
+                t.controlled = true
+                t.ctrlTurns = max(t.ctrlTurns, turns)
+                t.coldControl = false
+                self.log("【\(card.name)】：\(t.name)被控\(turns)回合不能出牌")
+                gotAnyone = true
+                if card.id == "guangbokongzhiqi" && !broadcastControlled.contains(t.index) {
+                    broadcastControlled.append(t.index)
+                }
+            }
+            if gotAnyone && card.id == "guangbokongzhiqi" && !broadcastMusicOn {
+                broadcastMusicOn = true
+                SoundPlayer.shared.startBGM(track: "yundongyuanjinxingqu")
+                self.log("广播开始播《运动员进行曲》——被控的人还没缓过来，音乐就不停")
+            }
+            lines.append(gotAnyone ? "控住全场 \(turns) 回合" : "场上没别人，广播空空地响了一下")
+            completion()
+            return
         }
 
         if let heal = skill.heal, heal > 0 {
