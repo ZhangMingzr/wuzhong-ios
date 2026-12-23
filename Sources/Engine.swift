@@ -373,6 +373,20 @@ final class GameEngine: ObservableObject {
     }
 
     /// 狂轰补牌：疯狂前低于 10 张补到 25，疯狂后低于 100 张补到 100（铁架子不再生成）
+    /// 全场即时补牌：不管是不是自己回合，谁手牌 ≤3 张就马上补到上限
+    private func refillAll() {
+        if mode == .chaos { return }
+        for q in players where q.alive {
+            guard q.hp > 0, q.hand.count <= 3 else { continue }
+            let before = q.hand.count
+            let need = handLimit - q.hand.count
+            if need > 0 {
+                self.draw(q, need)
+                self.log("\(q.name)手牌只剩 \(before) 张，补到 \(q.hand.count) 张")
+            }
+        }
+    }
+
     private func refillChaos(_ p: Player) {
         guard mode == .chaos, p.alive else { return }
         let cap = chaosCrazy ? 100 : 25
@@ -584,6 +598,11 @@ final class GameEngine: ObservableObject {
                     self.log("\(p.name)被控跳过出牌（还剩 \(p.ctrlTurns) 回合控制）")
                 } else {
                     self.log("\(p.name)被控跳过出牌，下回合才能动")
+                    // 控的这一回合已经跳完：控制当场结束，标签立刻消失
+                    p.controlled = false
+                    p.coldControl = false
+                    p.ctrlTurns = 0
+                    self.checkBroadcastMusicEnd()
                 }
                 self.nextTurn()
                 return
@@ -684,6 +703,8 @@ final class GameEngine: ObservableObject {
         battleDefenseCard = nil
         busy = false
         turnSerial += 1
+        // 换人前先给全场补齐：不是自己回合也该有牌
+        refillAll()
         self.beginTurn()
     }
 
@@ -1126,11 +1147,13 @@ final class GameEngine: ObservableObject {
             }
         }
         discard.append(battleCard ?? p.lastPlayed ?? Card(id: "none", name: "?", stars: 1, skills: []))
-        // 补牌：手上不足 3 张直接补到 10 张
-        if p.hand.count < 3 {
+        // 补牌：手上只剩 3 张（含）以下直接补到上限
+        if p.hand.count <= 3 {
             self.draw(p, handLimit - p.hand.count)
-            self.log("\(p.name)手牌不足3张，直接补牌到\(p.hand.count)张")
+            self.log("\(p.name)手牌不足4张，直接补牌到\(p.hand.count)张")
         }
+        // 别人手牌被打飞/偷走的，也在这一手结束时补回来
+        refillAll()
         // 彻底疯狂：没有回合制，出完接着出；AI 按难度决定连打几张
         if mode == .chaos && chaosCrazy && !gameOver {
             if !p.isAI {
@@ -1355,7 +1378,7 @@ final class GameEngine: ObservableObject {
         if gameOver || !defender.alive { completion(nil, nil); return }
         // 彻底疯狂：全员免防御，不弹防御界面
         if mode == .chaos && chaosCrazy { completion(nil, nil); return }
-        let valid = self.validDefenseIndexes(defender: defender, ele: ele, isControl: isControl)
+        let valid = self.validDefenseIndexes(defender: defender, ele: ele, isControl: isControl, killMagic: killMagic)
         if remoteSeats.contains(defender.index) {
             if valid.isEmpty {
                 self.log("\(defender.name)没有能挡的牌，硬吃这一下")
@@ -1432,7 +1455,7 @@ final class GameEngine: ObservableObject {
         }
     }
 
-    func validDefenseIndexes(defender: Player, ele: String, isControl: Bool) -> [Int] {
+    func validDefenseIndexes(defender: Player, ele: String, isControl: Bool, killMagic: Bool = false) -> [Int] {
         var out: [Int] = []
         for (i, c) in defender.hand.enumerated() {
             let defs = c.skillList.filter { $0.kind == "def" }
@@ -1443,6 +1466,7 @@ final class GameEngine: ObservableObject {
                     return true
                 }
                 if isControl { return false }
+                if killMagic { return true } // 跑操音乐：魔法伤害，任何防御牌都能挡下这一下
                 if s.b(skill_electraTrue) { return false }
                 if s.wolfExecute == true { return false } // 暴起的狼：纯被动反咬，不进手动防御选项
                 if s.controlAttackerOnDef == true { return ele == "magic" } // 禁止抽音：只收魔法

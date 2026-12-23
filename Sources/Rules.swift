@@ -477,6 +477,8 @@ enum DeckBuilder {
         let giveRedChanche = rng.nextDouble() < 0.01
         let giveChengnan = rng.nextDouble() < 0.05
         let giveTieBall = rng.nextDouble() < 0.01
+        // 屎一样的跑操音乐：一局只有 2.5% 概率发到，整局最多一张
+        let givePaocao = rng.nextDouble() < 0.025
         for d in all where allowed(d, mode: mode) {
             if d.id == "chanchehong" {
                 if giveRedChanche { deck.append(d) }
@@ -489,6 +491,11 @@ enum DeckBuilder {
             // 铁实心球：一局只有 1% 概率发到，整局最多一张
             if d.id == "tieshixinqiu" {
                 if giveTieBall { deck.append(d) }
+                continue
+            }
+            // 跑操音乐：一局只有 2.5% 概率发到，整局最多一张
+            if d.id == "shiyiyangdepaocaoyinyue" {
+                if givePaocao { deck.append(d) }
                 continue
             }
             deck.append(d)
