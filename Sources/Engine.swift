@@ -1298,7 +1298,7 @@ final class GameEngine: ObservableObject {
                         self.pendingKillMagic = true
                         finalDmg = max(1, defender.hp)
                     }
-                } else if skill.b(skill.noBlock), let dc = defCard, !(defSkill?.b(defSkill.blockAllNonTrue) ?? false) {
+                } else if skill.b(skill.noBlock), let dc = defCard, !(defSkill?.b(defSkill?.blockAllNonTrue) ?? false) {
                     // 铁实心球：普通防御牌当场砸碎；路障这类全防牌拦得住，不砸碎
                     self.discard.append(dc)
                     self.log("\(defender.name)的【\(dc.name)】被【\(card.name)】砸碎了，挡不住")
@@ -1868,8 +1868,8 @@ final class GameEngine: ObservableObject {
             p.immuneCtrlTurns = max(p.immuneCtrlTurns, n)
             p.immuneControl = true
             self.log("\(p.name)接下来\(n)回合免疫控制")
-            lines.append("接下来\(n)回合免疫控制")
-        }        if let mul = skill.permDmgMul, mul > 1 { p.dmgMul = mul }
+        }
+        if let mul = skill.permDmgMul, mul > 1 { p.dmgMul = mul }
         self.log("【\(card.name)】装备到\(p.name)的场上")
         self.bump()
     }
