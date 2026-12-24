@@ -6,7 +6,7 @@ on:
 
 jobs:
   sim:
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 25
     steps:
       - name: 取得代码
