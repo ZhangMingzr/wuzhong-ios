@@ -125,6 +125,8 @@ final class GameEngine: ObservableObject {
     @Published var gameOver: Bool = false
     @Published var winnerName: String? = nil
     @Published var battleCard: Card? = nil
+    /// 本轮退回手牌的牌（钓钩没钩到增益这类）：结束时不进弃牌堆
+    var handReturnedCard: Card? = nil
     @Published var battleDefenseCard: Card? = nil
     @Published var defenseRequest: DefenseRequest? = nil
     /// 路灯照亮 / 显卡偷看：待展示的对方手牌（界面层弹出手牌查看窗）
@@ -1157,7 +1159,11 @@ final class GameEngine: ObservableObject {
                 }
             }
         }
-        discard.append(battleCard ?? p.lastPlayed ?? Card(id: "none", name: "?", stars: 1, skills: []))
+        if let rc = handReturnedCard {
+            handReturnedCard = nil   // 退回手牌的牌不进弃牌堆
+        } else {
+            discard.append(battleCard ?? p.lastPlayed ?? Card(id: "none", name: "?", stars: 1, skills: []))
+        }
         // 补牌：手上只剩 3 张（含）以下直接补到上限
         if p.hand.count <= 3 {
             self.draw(p, handLimit - p.hand.count)
@@ -1892,6 +1898,90 @@ final class GameEngine: ObservableObject {
         }
     }
 
+    /// 钓钩尺：偷一个增益过来；没增益返回 false（牌退回手牌）。对齐安卓 stealOneBuff
+    @discardableResult
+    private func stealOneBuff(_ me: Player, _ t: Player) -> Bool {
+        if t.dmgMul > 1 {
+            me.dmgMul = t.dmgMul; t.dmgMul = 1
+            self.log("\(me.name)用【钓钩尺】把\(t.name)的伤害×2钩了过来！")
+            return true
+        }
+        if t.bonusDmg > 0 {
+            let v = t.bonusDmg; t.bonusDmg = 0; me.bonusDmg += v
+            self.log("\(me.name)钩走了\(t.name)的伤害 +\(v)")
+            return true
+        }
+        if t.permPhysBlock > 0 {
+            let v = t.permPhysBlock; t.permPhysBlock = 0; me.permPhysBlock += v
+            self.log("\(me.name)钩走了\(t.name)的永久物防 \(v)")
+            return true
+        }
+        if t.physBlock > 0 {
+            let v = t.physBlock; t.physBlock = 0; me.physBlock += v
+            self.log("\(me.name)钩走了\(t.name)的物防 \(v)")
+            return true
+        }
+        if t.immunoMagic > 0 || t.headphoneMagic > 0 {
+            let v = t.immunoMagic + t.headphoneMagic
+            t.immunoMagic = 0; t.headphoneMagic = 0; me.immunoMagic += v
+            self.log("\(me.name)钩走了\(t.name)的免魔 \(v) 回合")
+            return true
+        }
+        if t.immuneCtrlTurns > 0 {
+            let v = t.immuneCtrlTurns; t.immuneCtrlTurns = 0; t.immuneControl = false
+            me.immuneCtrlTurns = max(me.immuneCtrlTurns, v)
+            self.log("\(me.name)钩走了\(t.name)的免控")
+            return true
+        }
+        if t.ammo > 0 {
+            let v = t.ammo; t.ammo = 0; me.ammo += v
+            self.log("\(me.name)钩走了\(t.name)的弹药 \(v)")
+            return true
+        }
+        // 挂在身上的装备也算增益：370安全卫士、免魔口罩/耳机、跟我跑、反弹甲、物防装都能钩走
+        if stealEquipBuff(me, t) { return true }
+        self.log("\(t.name)身上没有增益，钩了个空")
+        return false
+    }
+
+    /// 钓钩尺：从对方场上挑一件增益装备搬到自身，挂在对方身上的数值一并撤掉
+    private func stealEquipBuff(_ me: Player, _ t: Player) -> Bool {
+        guard !t.equips.isEmpty else { return false }
+        for (i, e) in t.equips.enumerated() {
+            guard let es = e.skillList.first(where: { $0.kind == "equip" }) else { continue }
+            // 免死/复活类是保命件，不当增益钩走
+            if es.eq == "reviveOnce" || es.eq == "deathsave" || e.id == "wuzhongqiqi" { continue }
+            let c = t.equips.remove(at: i)
+            clearEquipBuff(t, es)
+            applyEquip(me, c, es)
+            self.log("\(me.name)用【钓钩尺】把\(t.name)的【\(c.name)】钩了过来")
+            return true
+        }
+        return false
+    }
+
+    /// 把某件装备挂在原主身上的效果撤掉（装备本身已被钩走）
+    private func clearEquipBuff(_ p: Player, _ sk: Skill) {
+        guard let eq = sk.eq else { return }
+        switch eq {
+        case "ondraw": p.ondraw = false
+        case "perm_dmg_x2": p.dmgMul = 1
+        case "immune_ctrl": p.immuneCtrlTurns = 0; p.immuneControl = false
+        case "bonusdmg": p.bonusDmg = max(0, p.bonusDmg - sk.i(sk.val))
+        case "immuno_magic": p.immunoMagic = max(0, p.immunoMagic - sk.i(sk.turns))
+        case "headphoneMagic": p.headphoneMagic = 0
+        case "reflectAllMagic": p.reflectAllMagic = 0
+        case "physBlock1":
+            if sk.b(sk.equipPersist) { p.permPhysBlock = max(0, p.permPhysBlock - 1) }
+            else { p.physBlock = max(0, p.physBlock - 1) }
+        case "physBlock2":
+            let v = sk.physBlockVal ?? 2
+            p.physBlock = max(0, p.physBlock - v)
+        case "kouzhaoArmor": p.maskMagic = 0
+        default: break
+        }
+    }
+
     // MARK: 功能牌
 
     func resolveFunc(_ p: Player, card: Card, skill: Skill, completion: @escaping () -> Void) {
@@ -2053,6 +2143,26 @@ final class GameEngine: ObservableObject {
                 let c = t.hand.remove(at: i)
                 p.hand.append(c)
                 lines.append("偷走了\(t.name)的【\(c.name)】")
+            }
+        }
+        // 钓钩尺：偷走对方身上的增益（含装备）；没增益就退回手牌、接着出下一张
+        if skill.b(skill.stealBuff) {
+            let valid = foes(p)
+            if valid.isEmpty {
+                p.hand.append(card)
+                handReturnedCard = card
+                lines.append("没有可钩的人，钓钩尺退回手牌")
+            } else {
+                let t = p.isAI ? valid.randomElement()!
+                    : (valid.first { $0.index == aimTarget && $0.alive } ?? valid.first!)
+                if stealOneBuff(p, t) {
+                    lines.append("钩走了\(t.name)的增益")
+                } else {
+                    p.hand.append(card)
+                    handReturnedCard = card
+                    p.extraPlays = max(p.extraPlays, 1)
+                    lines.append("\(t.name)身上没有增益，钓钩尺退回手牌")
+                }
             }
         }
         if skill.b(skill.sweepHand) || skill.b(skill.sweepAway) {
