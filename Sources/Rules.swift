@@ -218,6 +218,13 @@ struct Skill: Codable, Identifiable {
         default: return "功能"
         }
     }
+
+    /// 防御型装备的 eq 白名单（与安卓 Game.isDefensiveEquip 对齐）：口罩、静音耳机、疫苗、护具、盾、永久防御、免控
+    static func isDefensiveEquip(_ eq: String?) -> Bool {
+        guard let e = eq else { return false }
+        return ["headphoneMagic", "kouzhaoArmor", "immuno_magic", "physBlock1", "physBlock2",
+                "adminGuard", "transferBoot", "immune_ctrl", "immune_neg"].contains(e)
+    }
 }
 
 // MARK: - 牌
@@ -254,13 +261,6 @@ struct Card: Codable, Identifiable {
         skillList.contains { s in
             s.kind == "def" || (s.kind == "equip" && Skill.isDefensiveEquip(s.eq))
         }
-    }
-
-    /// 防御型装备的 eq 白名单（与安卓 isDefensiveEquip 对齐）
-    static func isDefensiveEquip(_ eq: String?) -> Bool {
-        guard let e = eq else { return false }
-        return ["headphoneMagic", "kouzhaoArmor", "immuno_magic", "physBlock1", "physBlock2",
-                "adminGuard", "transferBoot", "immune_ctrl", "immune_neg"].contains(e)
     }
 
     /// 纯防御牌：一张也主动打不出去（没有攻击技能、没有主动功能技能），只剩防御用：
