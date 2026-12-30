@@ -202,6 +202,8 @@ final class GameEngine: ObservableObject {
     var copyFix: Bool = (UserDefaults.standard.object(forKey: "wz_copy_fix") as? Bool) ?? true
     // 每张复制牌在本局还剩多少次（照安卓 copyRemain；关掉修复就每次满值）
     private var copyLeft: [String: Int] = [:]
+    // 大/小样糖剩余可吃次数（照安卓牌上 copyRemain 递减）
+    private var candyLeft: [String: Int] = [:]
 
     init(mode: ModeKind, playerCount: Int, autoStart: Bool = true, training: Bool = false,
          pack: LabPack? = nil, sgTeam: String = "shu") {
@@ -1953,7 +1955,7 @@ final class GameEngine: ObservableObject {
             if es.eq == "reviveOnce" || es.eq == "deathsave" || e.id == "wuzhongqiqi" { continue }
             let c = t.equips.remove(at: i)
             clearEquipBuff(t, es)
-            applyEquip(me, c, es)
+            applyEquip(me, card: c, skill: es)
             self.log("\(me.name)用【钓钩尺】把\(t.name)的【\(c.name)】钩了过来")
             return true
         }
@@ -2035,6 +2037,32 @@ final class GameEngine: ObservableObject {
             let before = p.hp
             p.hp = min(p.maxHp, p.hp + amount)
             lines.append("回了 \(p.hp - before) 血（\(p.hp)/\(p.maxHp)）")
+            // 大/小样糖：第一次吃剥一张糖纸入手；每次有概率被控；次数吃完弃牌
+            if let candy = skill.candyUses, candy > 0 {
+                let tea = skill.b(skill.transformTea)
+                let ck = "\(p.index)|\(card.id)"
+                var left = candyLeft[ck] ?? candy
+                let firstBite = left >= candy
+                if firstBite && !tea, let tz = CardDB.card("tangzhi") {
+                    p.hand.append(tz)
+                    lines.append("把【\(card.name)】的糖纸剥了下来，收进手里（这张糖只给这一次）")
+                }
+                if let cp = skill.candyCtrlPct, cp > 0, Int.random(in: 0..<100) < cp {
+                    p.controlled = true
+                    p.controlSkipped = false
+                    p.ctrlTurns = max(1, p.ctrlTurns)
+                    lines.append("被老师发现，被控一回合！")
+                }
+                left -= 1
+                candyLeft[ck] = left
+                if left > 0 {
+                    p.hand.append(card)
+                    handReturnedCard = card
+                    lines.append("【\(card.name)】还能吃 \(left) 次")
+                } else {
+                    lines.append("【\(card.name)】吃完了")
+                }
+            }
         }
         if let n = skill.draw, n > 0 {
             self.draw(p, n)
