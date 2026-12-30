@@ -18,6 +18,7 @@ final class Player: Identifiable {
     var permPhysBlock: Int = 0
     var ammo: Int = 0
     var extraPlays: Int = 0
+    var extraPlaysNext: Int = 0   // 强力胶棒：已粘住的累计次数，从下个自己回合起每回合多出这么多张（跨回合不清零）
     var burst: Int = 0
 
     var controlled: Bool = false
@@ -522,6 +523,13 @@ final class GameEngine: ObservableObject {
         if p.immuneCtrlTurns > 0 && p.immuneCtrlTurns < 99 { p.immuneCtrlTurns -= 1 }
         p.roundInvincible = false
         p.busyReset()
+
+        // 强力胶棒：新回合本回合额外次数先清零，再叠加胶棒累计（对齐安卓 beginTurn）
+        p.extraPlays = 0
+        if p.extraPlaysNext > 0 {
+            p.extraPlays += p.extraPlaysNext
+            self.log("强力胶棒生效，\(p.name)本回合可多出\(p.extraPlaysNext)张牌（已粘住的次数一直累加）")
+        }
 
         // 疫苗清负面
         if p.immunoMagic > 0 && (p.virus > 0 || p.dot > 0 || p.sleep || p.controlled) {
@@ -1031,8 +1039,11 @@ final class GameEngine: ObservableObject {
         guard !p.controlled else { self.log("\(p.name)被控住了，不能主动出牌"); return }
         let card = p.hand[handIndex]
         var skill = (skillIndex >= 0 && skillIndex < card.skillList.count) ? card.skillList[skillIndex] : (card.skillList.first ?? Skill(type: "func"))
+        let lv = packRef?.aiLevel ?? (UserDefaults.standard.object(forKey: "wz_ai_level") as? Int ?? 1)
         let chaosAtk = mode == .chaos && chaosCrazy && Self.chaosAttackIDs.contains(card.id)
-        if chaosAtk {
+        // 狂轰乱炸简单/普通、未彻底疯狂：桌凳当 3 物理攻击牌；困难及其它模式仍控人；疯狂后由 chaosAtk 统一打 3 物理
+        let deskAtk = card.id == "zhuozishangdengzi" && mode == .chaos && !chaosCrazy && lv != 2
+        if chaosAtk || deskAtk {
             skill = chaosAttackSkill(card.id)
         } else {
             guard skill.kind != "def" else { self.log("这张牌只能用来防御"); return }
@@ -1973,8 +1984,13 @@ final class GameEngine: ObservableObject {
             lines.append("拿回了【\(last.name)】")
         }
         if let n = skill.extraPlays, n > 0 {
-            p.extraPlays += n
-            lines.append("额外出牌 +\(n)")
+            if card.id == "qianglijiaobang" {
+                p.extraPlaysNext += n
+                lines.append("用强力胶棒把自己粘住，已粘住\(p.extraPlaysNext)张，下个自己回合起每回合多出\(p.extraPlaysNext)张牌")
+            } else {
+                p.extraPlays += n
+                lines.append("额外出牌 +\(n)")
+            }
         }
         if let n = skill.permDmgUp, n > 0 {
             p.bonusDmg += n
@@ -2230,12 +2246,16 @@ final class GameEngine: ObservableObject {
         var bestIdx = -1
         var bestSkill = -1
         var bestScore = -1.0
+        let lv = packRef?.aiLevel ?? (UserDefaults.standard.object(forKey: "wz_ai_level") as? Int ?? 1)
 
         for (i, c) in p.hand.enumerated() {
             if mode == .cold && DeckBuilder.coldDead.contains(c.id) { continue }
             let coldTea = mode == .cold && (DeckBuilder.frozenTea.contains(c.id) || c.id == "baisuishan")
             for (si, s) in c.skillList.enumerated() where s.kind != "def" {
-                let eff = coldTea ? frozenTeaSkill(c) : s
+                let baseEff = coldTea ? frozenTeaSkill(c) : s
+                // 狂轰乱炸简单/普通、未疯狂：桌凳按 3 物理攻击牌评分（对齐安卓 AI 选牌）
+                let aiDesk = c.id == "zhuozishangdengzi" && mode == .chaos && !chaosCrazy && lv != 2
+                let eff = aiDesk ? chaosAttackSkill(c.id) : baseEff
                 var score = 0.0
                 switch eff.kind {
                 case "attack":
@@ -2258,7 +2278,6 @@ final class GameEngine: ObservableObject {
                         score = 3
                     }
                 }
-                let lv = packRef?.aiLevel ?? (UserDefaults.standard.object(forKey: "wz_ai_level") as? Int ?? 1)
                 if lv == 0 {
                     // 简单档：乱出，不太看伤害
                     score = Double.random(in: 0...11)
@@ -2328,10 +2347,12 @@ final class GameEngine: ObservableObject {
             }
         }
 
-        switch skill.kind {
+        let aiDeskAtk = card.id == "zhuozishangdengzi" && mode == .chaos && !chaosCrazy && lv != 2
+        let useSkill = aiDeskAtk ? chaosAttackSkill(card.id) : skill
+        switch useSkill.kind {
         case "attack":
             let target = (tauntTarget ?? enemies.min(by: { $0.hp < $1.hp }))!
-            self.dealAttack(attacker: p, defender: target, card: card, skill: skill) {
+            self.dealAttack(attacker: p, defender: target, card: card, skill: useSkill) {
                 self.finishPlay(p)
             }
         case "control":

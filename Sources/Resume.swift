@@ -14,6 +14,7 @@ struct SavedPlayer: Codable {
     var permPhysBlock: Int
     var ammo: Int
     var extraPlays: Int
+    var extraPlaysNext: Int?
     var controlled: Bool
     var ctrlTurns: Int
     var virus: Int
@@ -86,7 +87,7 @@ extension GameEngine {
             ps.append(SavedPlayer(name: p.name, isAI: p.isAI, hp: p.hp, maxHp: p.maxHp,
                                   hand: p.hand, equips: p.equips, bonusDmg: p.bonusDmg,
                                   dmgMul: p.dmgMul, permPhysBlock: p.permPhysBlock, ammo: p.ammo,
-                                  extraPlays: p.extraPlays, controlled: p.controlled, ctrlTurns: p.ctrlTurns,
+                                  extraPlays: p.extraPlays, extraPlaysNext: p.extraPlaysNext, controlled: p.controlled, ctrlTurns: p.ctrlTurns,
                                   virus: p.virus, dot: p.dot, dotVal: p.dotVal, deathsave: p.deathsave,
                                   ondraw: p.ondraw, sleep: p.sleep, immuneControl: p.immuneControl, immuneCtrlTurns: p.immuneCtrlTurns,
                                   roundInvincible: p.roundInvincible, reviveOnce: p.reviveOnce,
@@ -124,6 +125,7 @@ extension GameEngine {
             p.permPhysBlock = sp.permPhysBlock
             p.ammo = sp.ammo
             p.extraPlays = sp.extraPlays
+            p.extraPlaysNext = sp.extraPlaysNext ?? 0
             p.controlled = sp.controlled
             p.ctrlTurns = sp.ctrlTurns
             p.virus = sp.virus
